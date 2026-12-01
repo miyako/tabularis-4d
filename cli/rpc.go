@@ -111,9 +111,7 @@ func runPlugin(in io.Reader, out io.Writer) int {
 		if len(req.ID) == 0 {
 			continue // notifications such as "cancel": nothing to answer
 		}
-		wg.Add(1)
-		go func(req rpcRequest) {
-			defer wg.Done()
+		handle := func(req rpcRequest) {
 			defer func() {
 				if p := recover(); p != nil {
 					d.reply(req.ID, nil, &rpcError{Code: -32603, Message: fmt.Sprint("internal error: ", p)})
@@ -121,6 +119,17 @@ func runPlugin(in io.Reader, out io.Writer) int {
 			}()
 			res, err := d.dispatch(req.Method, req.Params)
 			d.reply(req.ID, res, err)
+		}
+		if req.Method == "initialize" {
+			// Settings must be in place before any later request runs.
+			wg.Wait()
+			handle(req)
+			continue
+		}
+		wg.Add(1)
+		go func(req rpcRequest) {
+			defer wg.Done()
+			handle(req)
 		}(req)
 	}
 	wg.Wait()
