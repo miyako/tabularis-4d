@@ -1,1 +1,195 @@
 # tabularis-4d
+
+A [Tabularis](https://tabularis.dev) database driver for **4D**, plus the 4D
+component that serves it. Requires **4D 21 LTS** or later.
+
+Tabularis does not support 4D out of the box. This repository adds it in two
+complementary ways, which the driver combines automatically:
+
+| Path | What it gives Tabularis | Needs |
+| --- | --- | --- |
+| **4D SQL server** | The SQL editor (any statement), table browsing with server-side paging, catalog (tables, columns, primary/foreign keys, indexes, views), row editing through SQL | 4D or 4D Server with the SQL server started (port 19812 by default). Not available in tool4d. |
+| **Tabularis4D bridge** (this component) | Catalog, table browsing and row editing through **ORDA**: entity events and validation run, Object fields read and write as JSON, pictures and BLOBs round-trip | The component installed in the 4D application and `Bridge.start()` called. Works in 4D, 4D Server and tool4d. |
+
+With both configured, SQL handles queries and the catalog, and the bridge
+handles inserts, updates, deletes, BLOB/picture downloads and Object fields.
+With only one, the driver uses what is available; with only the bridge, the
+SQL editor is limited to `SELECT * FROM table [ORDER BY column] [LIMIT n]`.
+
+```text
+Tabularis ──JSON-RPC (stdio)──► tabularis-4d ──4D SQL protocol (TCP 19812)──► 4D SQL server
+                                     │
+                                     └──HTTP + bearer token (loopback)──► tabularis-4d bridge ──stdio──► Tabularis4D component (ORDA)
+```
+
+One Go executable plays every role: started by Tabularis it is the driver;
+started by the component (`tabularis-4d bridge`) it is the loopback HTTP
+relay, the same pattern as [miyako/dashboard](https://github.com/miyako/dashboard).
+4D's own web server is not used.
+
+## Install the driver in Tabularis
+
+Build the executable (`cd cli && go build -o ../build/tabularis-4d .`) or take
+it from a release, then copy it with [`plugin/.tabularium`](plugin/.tabularium)
+into Tabularis's plugin folder:
+
+| OS | Folder |
+| --- | --- |
+| macOS | `~/Library/Application Support/tabularis/plugins/drivers/fourd/` |
+| Windows | `%APPDATA%\tabularis\plugins\drivers\fourd\` (executable `tabularis-4d.exe`; change `executable` in the manifest) |
+| Linux | `~/.local/share/tabularis/plugins/drivers/fourd/` |
+
+`python3 scripts/install_plugin.py` builds and installs it for the current
+macOS user. Restart Tabularis; **4D** appears in the database types.
+
+### Connection form
+
+| Field | Meaning |
+| --- | --- |
+| Host | Machine running 4D (`127.0.0.1`) |
+| SQL server port | 4D SQL server port, `19812` by default. Leave `0` to ask the bridge which port 4D uses. |
+| 4D user / 4D password | A 4D user allowed to use SQL. In a project without access control, `Designer` with an empty password. |
+
+### Plugin settings (Settings → Plugins → 4D)
+
+| Setting | Meaning |
+| --- | --- |
+| 4D bridge URL | `http://127.0.0.1:19813`, the address `Bridge.start()` listens on. Empty disables the bridge. |
+| 4D bridge token | The token passed to `Bridge.start()`. |
+| Use the 4D SQL server | Turn off to work through the bridge only. |
+
+The bridge settings apply to every 4D connection in Tabularis: Tabularis offers
+per-connection custom fields only to plugins that ship a UI bundle, which this
+first version does not. They are stored in Tabularis's plugin settings file,
+not in the OS keychain.
+
+## Use the component in 4D
+
+Add the dependency (or copy `tabularis-4d.4dbase` into `Components/`). New
+component tags are **prefix-free** SemVer (`0.1.0`, never `v0.1.0`). This is not
+[Follow 4D version](https://blog.4d.com/follow-4d-version-a-smarter-way-to-manage-your-dependencies/),
+whose host-aligned tags look like `20.2.3` or `20R3.2`; do not select Follow 4D
+for this component.
+
+```json
+{"version":2100,"dependencies":{"tabularis-4d":{"github":"miyako/tabularis-4d","tag": "0.1.0"}}}
+```
+
+Start the bridge from `On Startup` (4D) or `On Server Startup` (4D Server):
+
+```4d
+var $status : Object
+$status:=cs.Tabularis4D.Bridge.new().start({listen: "127.0.0.1:19813"; token: $secret})
+// $status: {ok; status: "running"; port: 19813; url: "http://127.0.0.1:19813"; token}
+```
+
+and stop it from `On Exit` / `On Server Shutdown`:
+
+```4d
+cs.Tabularis4D.Bridge.new().stop()
+```
+
+- `listen` defaults to `127.0.0.1:19813`; use port `0` to let the OS choose
+  (read it back from `$status.port`).
+- `token` must be at least 16 characters; omit it to have one generated and
+  returned in `$status.token`. Treat it as a password.
+- `readOnly: True` refuses inserts, updates and deletes.
+- The bridge only listens on loopback. `allowRemote: True` permits another
+  address, over plain HTTP; prefer an SSH tunnel.
+- `start()` waits up to `timeout` seconds (default 10) for the bridge to
+  listen. `cs.Tabularis4D.Bridge.new().status` reports its state at any time.
+
+Requests run in the worker `Tabularis4D.bridge`, one at a time, with the
+privileges of that 4D process. See [Bridge.md](component/tabularis-4d/Documentation/Classes/Bridge.md)
+for the API and the HTTP protocol.
+
+### Enable the SQL server
+
+Settings → SQL → *Launch SQL Server at Startup*, or call `START SQL SERVER`
+in `On Startup`. 4D's SQL server applies 4D's users and SQL access rights.
+
+## What works
+
+| Tabularis feature | SQL server | Bridge only |
+| --- | --- | --- |
+| Tables, columns, primary keys | ✓ | ✓ |
+| Foreign keys | ✓ (relations declared as foreign keys) | ✓ (all 4D relations) |
+| Indexes | ✓ including composite | single-field only |
+| Views | ✓ (definition text unavailable) | – |
+| SQL editor | ✓ any 4D SQL | `SELECT * FROM t [ORDER BY c] [LIMIT n]` |
+| Browse, filter, sort, paginate | ✓ (server-side cursor) | browse, sort, paginate (no filter) |
+| Edit cells, insert, delete rows | ✓ (through the bridge when configured) | ✓ ORDA |
+| Object fields | shown as a placeholder | ✓ JSON |
+| Pictures, BLOBs | ✓ | ✓ |
+| Create/alter tables, routines, triggers, EXPLAIN | – | – |
+
+SQL written by Tabularis uses ANSI `"identifiers"`; 4D only accepts
+`[identifiers]`, so the driver rewrites double-quoted and back-quoted
+identifiers outside strings and comments. It also unwraps Tabularis's
+`SELECT * FROM (… LIMIT n) AS limited_subset`, since 4D SQL has no derived
+tables. 4D reports unquoted column names in upper case; the driver restores
+the catalog spelling when it is unambiguous.
+
+Known limits: 4D SQL errors carry only a generic description ("Failed to
+execute statement"); there is no statement cancellation, so the query-timeout
+setting is not offered; the SQL connection is not encrypted (use an SSH
+tunnel across networks); Tabularis's per-connection read-only mode is not
+offered because 4D's SQL server cannot enforce it.
+
+The SQL wire format the driver implements was established by observing a 4D
+21 server; it is described in [docs/sql-protocol.md](docs/sql-protocol.md).
+
+## CLI
+
+| Command | Output |
+| --- | --- |
+| `tabularis-4d --version` | `{"protocol":1,"version":"0.1.0"}` |
+| `tabularis-4d describe` | versions and supported modes |
+| `tabularis-4d` | Tabularis driver: JSON-RPC 2.0 on stdin/stdout |
+| `tabularis-4d bridge --listen 127.0.0.1:19813` | bridge, started by the component; reads its token from stdin |
+
+## Development
+
+```sh
+(cd cli && go vet ./... && go test ./...)
+python3 -m unittest discover -s tests -v
+python3 scripts/fixture.py start     # headless 4D with sample data, SQL server and bridge
+(cd cli && FOURD_SQL=127.0.0.1:19812 go test -run Live -v ./...)
+python3 tests/e2e_driver.py          # JSON-RPC session against the fixture
+python3 scripts/fixture.py stop
+```
+
+[`tests/fixture`](tests/fixture) is a 4D project with every field type, a
+relation and seeded rows. `scripts/fixture.py` runs it in headless 4D
+(`--headless`), not tool4d, because tool4d has no SQL server.
+
+## Build and acceptance
+
+Go standard library only, source minimum Go 1.23. macOS ships a universal
+executable; Windows ships x64. The free macOS ARM64 tool4d pin is **21.1 /
+archive build 100562**, fixed URL and SHA256 in `package.json.tool`.
+
+```sh
+python3 scripts/ci_config.py download-tool4d --root .
+python3 scripts/accept_local.py --root . --repository miyako/tabularis-4d \
+  --tool4d .tools/tool4d.app/Contents/MacOS/tool4d --cross
+```
+
+`--cross` produces Go artifacts on macOS, **not** native foreign-platform
+execution. Local acceptance is **partial / release_ready:false**: native
+Intel/Windows 4D, client/server sessions and Dependency Manager installation
+need separate execution. The inherited fresh-template initializer tests are
+skipped after initialization, as their starter sources are removed.
+
+**Bump version** updates synchronized source metadata; **Build** publishes only
+after separate authorization and the existing provenance/signing gates. The
+inherited `workflow-contract.json` is checked with
+`python3 scripts/workflow_contract.py --root .`; install its development-only
+parser from `tooling/requirements-workflow.txt` if missing. Signed-release
+credentials remain [user-owned](AGENTS.md#user-owned-credential-setup-and-reuse):
+only the user runs `scripts/set-release-secrets.sh`; setup does not authorize
+publication. See [AGENTS.md](AGENTS.md) for the full packaging/release playbook.
+
+## License
+
+MIT. The bundled Go runtime notice is in `component/tabularis-4d/Resources/licenses/`.

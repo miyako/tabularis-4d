@@ -1,0 +1,4 @@
+{
+  "$comment": "Sample 4D database used to exercise the Tabularis driver",
+  "compatibilityVersion": 2100
+}

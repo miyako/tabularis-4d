@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE base SYSTEM "http://www.4d.com/dtd/2007/base.dtd" >
+<base name="Fixture" uuid="B0000000000000000000000000000001" collation_locale="en">
+	<schema name="DEFAULT_SCHEMA"/>
+	<table name="Customers" uuid="A0010000000000000000000000000000" id="1">
+		<field name="ID" uuid="F0010001000000000000000000000000" type="4" unique="true" autosequence="true" not_null="true" id="1"/>
+		<field name="name" uuid="F0010002000000000000000000000000" type="10" limiting_length="80" not_null="true" id="2"/>
+		<field name="email" uuid="F0010003000000000000000000000000" type="10" limiting_length="255" id="3"/>
+		<field name="created" uuid="F0010004000000000000000000000000" type="8" id="4"/>
+		<field name="active" uuid="F0010005000000000000000000000000" type="1" id="5"/>
+		<field name="notes" uuid="F0010006000000000000000000000000" type="14" id="6"/>
+		<field name="extra" uuid="F0010007000000000000000000000000" type="21" id="7"/>
+		<primary_key field_name="ID" field_uuid="F0010001000000000000000000000000"/>
+	</table>
+	<table name="Orders" uuid="A0020000000000000000000000000000" id="2">
+		<field name="ID" uuid="F0020001000000000000000000000000" type="4" unique="true" autosequence="true" not_null="true" id="1"/>
+		<field name="customerID" uuid="F0020002000000000000000000000000" type="4" id="2"/>
+		<field name="amount" uuid="F0020003000000000000000000000000" type="6" id="3"/>
+		<field name="qty" uuid="F0020004000000000000000000000000" type="3" id="4"/>
+		<field name="serial" uuid="F0020005000000000000000000000000" type="5" id="5"/>
+		<field name="placedAt" uuid="F0020006000000000000000000000000" type="9" id="6"/>
+		<field name="photo" uuid="F0020007000000000000000000000000" type="12" id="7"/>
+		<field name="doc" uuid="F0020008000000000000000000000000" type="18" id="8"/>
+		<primary_key field_name="ID" field_uuid="F0020001000000000000000000000000"/>
+	</table>
+	<relation uuid="D0020002000000000000000000000000" name_Nto1="customer" name_1toN="orders" foreign_key="true" state="1">
+		<related_field kind="source">
+			<field_ref uuid="F0020002000000000000000000000000" name="customerID">
+				<table_ref uuid="A0020000000000000000000000000000" name="Orders"/>
+			</field_ref>
+		</related_field>
+		<related_field kind="destination">
+			<field_ref uuid="F0010001000000000000000000000000" name="ID">
+				<table_ref uuid="A0010000000000000000000000000000" name="Customers"/>
+			</field_ref>
+		</related_field>
+	</relation>
+	<index kind="regular" unique_keys="true" uuid="C0010001000000000000000000000000" type="7">
+		<field_ref uuid="F0010001000000000000000000000000" name="ID">
+			<table_ref uuid="A0010000000000000000000000000000" name="Customers"/>
+		</field_ref>
+	</index>
+	<index kind="regular" name="idx_email" uuid="C0010003000000000000000000000000" type="7">
+		<field_ref uuid="F0010003000000000000000000000000" name="email">
+			<table_ref uuid="A0010000000000000000000000000000" name="Customers"/>
+		</field_ref>
+	</index>
+	<index kind="regular" unique_keys="true" uuid="C0020001000000000000000000000000" type="7">
+		<field_ref uuid="F0020001000000000000000000000000" name="ID">
+			<table_ref uuid="A0020000000000000000000000000000" name="Orders"/>
+		</field_ref>
+	</index>
+	<index kind="regular" uuid="C0020002000000000000000000000000" type="3">
+		<field_ref uuid="F0020002000000000000000000000000" name="customerID">
+			<table_ref uuid="A0020000000000000000000000000000" name="Orders"/>
+		</field_ref>
+	</index>
+	<base_extra>
+		<journal_file journal_file_enabled="false"/>
+	</base_extra>
+</base>
