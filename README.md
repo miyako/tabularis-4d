@@ -29,18 +29,32 @@ relay, the same pattern as [miyako/dashboard](https://github.com/miyako/dashboar
 
 ## Install the driver in Tabularis
 
-Build the executable (`cd cli && go build -o ../build/tabularis-4d .`) or take
-it from a release, then copy it with [`plugin/.tabularium`](plugin/.tabularium)
-into Tabularis's plugin folder:
+Each release carries the driver for Tabularis next to the 4D component:
+
+| Asset | Platform |
+| --- | --- |
+| `tabularis-4d-plugin-darwin-arm64.zip` | macOS, Apple silicon |
+| `tabularis-4d-plugin-darwin-x64.zip` | macOS, Intel |
+| `tabularis-4d-plugin-win-x64.zip` | Windows x64 |
+
+Unzip the one for your platform into Tabularis's plugin folder, keeping the
+files (`.tabularium`, `tabularis-4d` or `tabularis-4d.exe`, licenses) directly
+in `fourd/`:
 
 | OS | Folder |
 | --- | --- |
 | macOS | `~/Library/Application Support/tabularis/plugins/drivers/fourd/` |
-| Windows | `%APPDATA%\tabularis\plugins\drivers\fourd\` (executable `tabularis-4d.exe`; change `executable` in the manifest) |
-| Linux | `~/.local/share/tabularis/plugins/drivers/fourd/` |
+| Windows | `%APPDATA%\tabularis\plugins\drivers\fourd\` |
+| Linux | `~/.local/share/tabularis/plugins/drivers/fourd/` (no Linux build is published; build from source) |
 
-`python3 scripts/install_plugin.py` builds and installs it for the current
-macOS user. Restart Tabularis; **4D** appears in the database types.
+The same `.tabularium` works on every platform: Tabularis appends `.exe` on
+Windows. The release also carries `default.tabularium`, the standalone
+manifest the Tabularis plugin registry reads. The driver executables are not
+code-signed.
+
+From a checkout, `python3 scripts/install_plugin.py` builds the driver and
+installs it for the current user instead. Restart Tabularis; **4D** appears in
+the database types.
 
 ### Connection form
 
@@ -174,6 +188,13 @@ python3 scripts/ci_config.py download-tool4d --root .
 python3 scripts/accept_local.py --root . --repository miyako/tabularis-4d \
   --tool4d .tools/tool4d.app/Contents/MacOS/tool4d --cross
 ```
+
+`python3 scripts/package_plugin.py --out DIR` packages the Tabularis plugin
+ZIPs, `default.tabularium` and `tabularis-4d-plugin.json` (evidence binding each
+ZIP to its native build manifest) from the three verified builds in `build/`.
+CI runs it on every push; **Build** runs it after acceptance, and
+`release_assets.py` re-checks every plugin ZIP against the accepted native
+builds before publishing it with the component.
 
 `--cross` produces Go artifacts on macOS, **not** native foreign-platform
 execution. Local acceptance is **partial / release_ready:false**: native

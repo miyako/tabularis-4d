@@ -33,15 +33,12 @@ def main():
     parser.add_argument("--dest", type=Path, default=default_dest())
     args = parser.parse_args()
     manifest = json.loads((ROOT / "plugin/.tabularium").read_text(encoding="utf-8"))
-    exe = manifest["executable"]
-    if platform.system() == "Windows":
-        exe += ".exe"
-        manifest["executable"] = exe
+    # Tabularis appends .exe on Windows, so the manifest is installed unchanged.
+    exe = manifest["executable"] + (".exe" if platform.system() == "Windows" else "")
     args.dest.mkdir(parents=True, exist_ok=True)
     subprocess.run(["go", "build", "-trimpath", "-o", str(args.dest / exe), "."],
                    cwd=ROOT / "cli", env={**os.environ, "CGO_ENABLED": "0"}, check=True)
-    (args.dest / ".tabularium").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
-                                          encoding="utf-8")
+    shutil.copyfile(ROOT / "plugin/.tabularium", args.dest / ".tabularium")
     shutil.copyfile(ROOT / "LICENSE", args.dest / "LICENSE")
     print(f"installed {manifest['name']} {manifest['version']} driver in {args.dest}")
 

@@ -14,7 +14,9 @@ protocol (`cli/sql4d.go`, documented in `docs/sql-protocol.md`). Live checks
 need headless 4D, not tool4d: `scripts/fixture.py start`, then
 `tests/e2e_driver.py` and `FOURD_SQL=127.0.0.1:19812 go test -run Live`.
 The Tabularis manifest is `plugin/.tabularium`; keep its `version` equal to
-`template.json`.
+`template.json`. Releases also publish the Tabularis plugin ZIPs built by
+`scripts/package_plugin.py` from the same verified native builds, and
+`release_assets.py` verifies them against the accepted build manifests.
 
 This is the canonical implementation and acceptance guide. Read `README.md`,
 `template.json`, this file, class documentation, relevant scripts and host tests

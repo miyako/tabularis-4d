@@ -122,6 +122,8 @@ jobs:
           path: ${{ steps.assemble.outputs.resources }}
           if-no-files-found: error
           retention-days: 7
+      - name: Package the Tabularis driver plugin from the same native builds
+        run: python scripts/package_plugin.py --root . --out build/plugin-dist
       - name: Download pinned free tool4D for optional branch and PR integration tests
         if: vars.FOURD_ENABLED == 'true' && github.ref_type != 'tag' && !inputs.release_call
         env:

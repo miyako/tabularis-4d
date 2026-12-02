@@ -7,6 +7,7 @@ import subprocess
 
 from build_provenance import commit, sha256, source_digest
 from ci_config import ROOT, TARGETS, load_config
+import package_plugin
 from release_ref import create_tag as create_release_tag, verify as verify_tag
 from sign_release import release_policy, submission_uuid
 from test_4d import _read_json, validate_status
@@ -92,12 +93,14 @@ def verify_assets(root, repository, tag, revision, apple_signing=False):
                    for field in ("input_sha256", "output_sha256"))):
         raise ValueError("both compiler targets and input/output provenance are required")
     source = source_digest(root)
+    binaries = {}
     for target in TARGETS:
         manifest = passed("cli_test_" + target)
         if (not isinstance(manifest, dict) or manifest.get("target") != target
                 or manifest.get("execution") != "passed" or manifest.get("commit") != revision
                 or manifest.get("source_sha256") != source):
             raise ValueError("native build evidence does not match the release source: " + target)
+        binaries[target] = manifest.get("binary_sha256")
     name = config["repository"]
     expected = ["dist/" + name + ".zip"]
     if apple_signing:
@@ -133,10 +136,14 @@ def verify_assets(root, repository, tag, revision, apple_signing=False):
             root, config, revision, compiled["input_sha256"], unsigned["sha256"], assets)
         if passed("signing_proof") != proof:
             raise ValueError("accepted signing proof differs from the downloaded proof")
+    # A repository that ships a Tabularis driver manifest also publishes the
+    # plugin ZIPs packaged from the same accepted native builds.
+    plugin = (package_plugin.verify(root, evidence.parent, revision, binaries)
+              if (root / package_plugin.MANIFEST).is_file() else [])
     if {path.name for path in evidence.parent.iterdir()} != {
-            path.name for path in (*paths, evidence)}:
+            path.name for path in (*paths, *plugin, evidence)}:
         raise ValueError("release artifact directory contains unvalidated assets")
-    return [*paths, evidence]
+    return [*paths, *plugin, evidence]
 
 
 def publish(root, repository, tag, revision, apple_signing=False, *, create_tag=False):
@@ -152,7 +159,10 @@ def publish(root, repository, tag, revision, apple_signing=False, *, create_tag=
            "The dependency-manager ZIP was repacked from that final mounted DMG. "
            if apple_signing else "Unsigned release; no Apple credentials were used. ")
         + "Adjacent acceptance evidence binds the assets, source revision, native manifests and host reports. "
-        "Native Intel/Windows 4D and installed-release download checks remain separate observations.")
+        + ("The *-plugin-<platform>.zip assets are the Tabularis driver for macOS (arm64, x64) and Windows (x64), "
+           "packaged from the same accepted native builds; default.tabularium is its manifest. "
+           if any(path.name == package_plugin.STANDALONE for path in assets) else "")
+        + "Native Intel/Windows 4D and installed-release download checks remain separate observations.")
     subprocess.run(["gh", "release", "create", tag, *(str(path) for path in assets),
                     "--repo", repository, "--verify-tag", "--title", tag, "--notes", notes],
                    cwd=root, check=True)

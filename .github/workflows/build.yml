@@ -104,6 +104,8 @@ jobs:
           python scripts/accept_hosted.py --repository "$GITHUB_REPOSITORY"
           --tool4d .tools/tool4d.app/Contents/MacOS/tool4d --tag "$RELEASE_TAG"
           --require-apple-signing
+      - name: Package the Tabularis driver plugin from the accepted native builds
+        run: python scripts/package_plugin.py --root .
       - uses: actions/upload-artifact@v4
         with:
           name: compiled-release
@@ -112,6 +114,8 @@ jobs:
             dist/*.dmg
             dist/*-signing.json
             dist/*.acceptance.json
+            dist/*-plugin.json
+            dist/default.tabularium
           if-no-files-found: error
           retention-days: 7
       - name: Retain source, compiler and final-host diagnostics even on failure
