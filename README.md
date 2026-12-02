@@ -63,6 +63,30 @@ the database types.
 | Host | Machine running 4D (`127.0.0.1`) |
 | SQL server port | 4D SQL server port, `19812` by default. Leave `0` to ask the bridge which port 4D uses. |
 | 4D user / 4D password | A 4D user allowed to use SQL. In a project without access control, `Designer` with an empty password. |
+| SSL/TLS tab | Encrypts the SQL connection when 4D's SQL server has **Enable TLS** on (Settings → SQL). See below. |
+
+#### Encrypting the SQL connection
+
+With *Enable TLS* on, 4D's SQL server speaks TLS from the first byte on the
+same port, and plain connections are refused. Pick the mode on the
+connection's SSL/TLS tab:
+
+| SSL mode | Behaviour |
+| --- | --- |
+| `disabled` | Plain TCP (default). |
+| `preferred` | TLS if the server speaks it, otherwise plain TCP. A plain server only fails the handshake after up to 3 seconds; later connections to it skip TLS. Not protected against an active attacker. |
+| `required` | TLS, certificate not verified: protects against eavesdropping only. |
+| `verify_ca` | TLS, certificate chain verified against *CA Certificate* (or the system roots); host name not checked. |
+| `verify_identity` | TLS, chain and host name verified. |
+
+*CA Certificate* is a PEM file; for a self-signed server certificate, give the
+certificate itself. *Client Certificate* and *Client Key* send a client
+certificate if the server asks for one.
+
+Without its own `key.pem`/`cert.pem`, 4D's SQL server uses a self-signed
+certificate it generates **at every start** (subject `www.4d.com`), so only
+`required` works with it: install a certificate on the server to use the
+verify modes.
 
 ### Plugin settings (Settings → Plugins → 4D)
 
@@ -147,8 +171,7 @@ the catalog spelling when it is unambiguous.
 
 Known limits: 4D SQL errors carry only a generic description ("Failed to
 execute statement"); there is no statement cancellation, so the query-timeout
-setting is not offered; the SQL connection is not encrypted (use an SSH
-tunnel across networks); Tabularis's per-connection read-only mode is not
+setting is not offered; Tabularis's per-connection read-only mode is not
 offered because 4D's SQL server cannot enforce it.
 
 The SQL wire format the driver implements was established by observing a 4D
@@ -170,6 +193,7 @@ The SQL wire format the driver implements was established by observing a 4D
 python3 -m unittest discover -s tests -v
 python3 scripts/fixture.py start     # headless 4D with sample data, SQL server and bridge
 (cd cli && FOURD_SQL=127.0.0.1:19812 go test -run Live -v ./...)
+# against a server with Enable TLS on: add FOURD_SQL_TLS=required (or verify_ca with FOURD_SQL_CA=cert.pem)
 python3 tests/e2e_driver.py          # JSON-RPC session against the fixture
 python3 scripts/fixture.py stop
 ```

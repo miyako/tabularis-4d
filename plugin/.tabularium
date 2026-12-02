@@ -17,6 +17,7 @@
     "triggers": false,
     "file_based": false,
     "connection_string": false,
+    "supports_ssl": true,
     "identifier_quote": "\"",
     "alter_primary_key": false,
     "manage_tables": false,

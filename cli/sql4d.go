@@ -11,6 +11,7 @@ package main
 
 import (
 	"bufio"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode/utf16"
 )
@@ -60,16 +62,51 @@ type sqlResult struct {
 func b64(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
 
 // dialSQL opens a session. timeout bounds connect and login.
-func dialSQL(host string, port int, user, password string, timeout time.Duration) (*sqlConn, error) {
+func dialSQL(host string, port int, user, password string, timeout time.Duration, sec tlsSettings) (*sqlConn, error) {
 	if host == "" {
 		host = "127.0.0.1"
 	}
 	if port == 0 {
 		port = 19812
 	}
-	c, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(port)), timeout)
+	cfg, mode, err := sec.config(host)
 	if err != nil {
 		return nil, err
+	}
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	if _, plain := plainServers.Load(addr); plain && mode == tlsPrefer {
+		cfg = nil // preferred, and this server already declined TLS
+	}
+	c, err := net.DialTimeout("tcp", addr, timeout)
+	if err != nil {
+		return nil, err
+	}
+	if cfg != nil {
+		tc := tls.Client(c, cfg)
+		// A plain-TCP 4D SQL server does not reject a TLS handshake, it just
+		// waits; cap how long "preferred" waits before falling back.
+		wait := timeout
+		if mode == tlsPrefer && wait > preferredTLSWait {
+			wait = preferredTLSWait
+		}
+		_ = tc.SetDeadline(time.Now().Add(wait))
+		if err = tc.Handshake(); err == nil {
+			c = tc
+		} else {
+			c.Close()
+			if mode != tlsPrefer {
+				var ne net.Error
+				if errors.As(err, &ne) && ne.Timeout() {
+					return nil, fmt.Errorf("TLS (ssl_mode %s): the server did not answer the TLS handshake; "+
+						"is Enable TLS on in 4D's SQL settings? (%w)", sec.Mode, err)
+				}
+				return nil, fmt.Errorf("TLS (ssl_mode %s): %w", sec.Mode, err)
+			}
+			plainServers.Store(addr, true)
+			if c, err = net.DialTimeout("tcp", addr, timeout); err != nil {
+				return nil, err
+			}
+		}
 	}
 	s := &sqlConn{conn: c, r: bufio.NewReaderSize(c, 64<<10)}
 	_ = c.SetDeadline(time.Now().Add(timeout))
@@ -81,11 +118,22 @@ func dialSQL(host string, port int, user, password string, timeout time.Duration
 	})
 	if err != nil {
 		c.Close()
+		if _, isTLS := c.(*tls.Conn); !isTLS && (errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET)) {
+			return nil, fmt.Errorf("%w; the server closed the connection: if Enable TLS is on in 4D's SQL "+
+				"settings, set the connection's SSL mode", err)
+		}
 		return nil, err
 	}
 	_ = c.SetDeadline(time.Time{})
 	return s, nil
 }
+
+// preferredTLSWait bounds the TLS attempt of ssl_mode "preferred".
+var preferredTLSWait = 3 * time.Second
+
+// plainServers remembers addresses that declined TLS under "preferred", so
+// only the first connection to them waits for the handshake.
+var plainServers sync.Map
 
 func (s *sqlConn) Close() {
 	s.mu.Lock()

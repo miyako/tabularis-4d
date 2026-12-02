@@ -47,7 +47,15 @@ type connParams struct {
 	ConnectTimeout   int            `json:"connect_timeout_secs"`
 	QueryTimeoutSecs int            `json:"query_timeout_secs"`
 	ReadOnly         bool           `json:"read_only"`
+	SSLMode          string         `json:"ssl_mode"`
+	SSLCA            string         `json:"ssl_ca"`
+	SSLCert          string         `json:"ssl_cert"`
+	SSLKey           string         `json:"ssl_key"`
 	Extra            map[string]any `json:"extra"`
+}
+
+func (p connParams) tls() tlsSettings {
+	return tlsSettings{Mode: p.SSLMode, CA: p.SSLCA, Cert: p.SSLCert, Key: p.SSLKey}
 }
 
 type driver struct {
@@ -360,13 +368,13 @@ func (s *session) sql() (*sqlConn, error) {
 			port = info.SQLPort
 		}
 	}
-	key := fmt.Sprintf("%s|%d|%s|%s", s.p.Host, port, s.p.Username, s.p.Password)
+	key := fmt.Sprintf("%s|%d|%s|%s|%s", s.p.Host, port, s.p.Username, s.p.Password, s.p.tls().key())
 	s.d.poolMu.Lock()
 	defer s.d.poolMu.Unlock()
 	if c := s.d.pool[key]; c != nil && c.alive() {
 		return c, nil
 	}
-	c, err := dialSQL(s.p.Host, port, s.p.Username, s.p.Password, s.connectTimeout())
+	c, err := dialSQL(s.p.Host, port, s.p.Username, s.p.Password, s.connectTimeout(), s.p.tls())
 	if err != nil {
 		return nil, fmt.Errorf("4D SQL server %s:%d: %w", hostOr(s.p.Host), portOr(port), err)
 	}
