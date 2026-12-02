@@ -5,7 +5,7 @@
   "kind": "driver",
   "engine": "fourd",
   "paradigms": ["sql"],
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "4D databases: SQL through the 4D SQL server, and ORDA catalog, browsing and row editing through the Tabularis4D component's loopback bridge.",
   "default_port": 19812,
   "default_username": "Designer",

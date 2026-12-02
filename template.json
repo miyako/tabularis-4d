@@ -6,6 +6,6 @@
   "cli": "tabularis-4d",
   "language": "go",
   "feature": "Tabularis database driver for 4D: loopback HTTP bridge serving catalog metadata and row CRUD over ORDA, plus a JSON-RPC Tabularis plugin mode that also speaks the 4D SQL server protocol for ad-hoc SQL",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "feature_class": "Bridge"
 }
