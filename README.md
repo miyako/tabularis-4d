@@ -181,7 +181,7 @@ The SQL wire format the driver implements was established by observing a 4D
 
 | Command | Output |
 | --- | --- |
-| `tabularis-4d --version` | `{"protocol":1,"version":"0.1.2"}` |
+| `tabularis-4d --version` | `{"protocol":1,"version":"0.1.3"}` |
 | `tabularis-4d describe` | versions and supported modes |
 | `tabularis-4d` | Tabularis driver: JSON-RPC 2.0 on stdin/stdout |
 | `tabularis-4d bridge --listen 127.0.0.1:27812` | bridge, started by the component; reads its token from stdin |
