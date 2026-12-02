@@ -34,7 +34,7 @@ class TabularisCLI(unittest.TestCase):
 
     def test_version(self):
         result = subprocess.run([str(self.binary), "--version"], check=True, capture_output=True, timeout=10)
-        self.assertEqual(result.stdout, b'{"protocol":1,"version":"0.1.0"}\n')
+        self.assertEqual(result.stdout, b'{"protocol":1,"version":"0.1.2"}\n')
 
     def test_native_contract(self):
         smoke_test(self.binary, self.version, ROOT / "tests/cli-contract.json")

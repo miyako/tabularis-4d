@@ -16,7 +16,7 @@ import (
 	"os"
 )
 
-const version = "0.1.0"
+const version = "0.1.2"
 
 func main() {
 	args := os.Args[1:]
