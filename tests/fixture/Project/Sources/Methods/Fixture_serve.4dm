@@ -1,12 +1,12 @@
 //%attributes = {"invisible":true}
 // Headless test server: seed data, start the SQL server and the Tabularis
 // bridge, then idle until killed. --user-param may carry a JSON object
-// {"bridgeListen": "127.0.0.1:19813", "bridgeToken": "...", "readOnly": false}.
+// {"bridgeListen": "127.0.0.1:27812", "bridgeToken": "...", "readOnly": false}.
 var $param : Text
 var $options; $status : Object
 var $ignored : Integer
 $ignored:=Get database parameter(User param value; $param)
-$options:={listen: "127.0.0.1:19813"; token: "fixture-token-0123456789"}
+$options:={listen: "127.0.0.1:27812"; token: "fixture-token-0123456789"}
 If ($param#"")
 	var $given : Object
 	$given:=JSON Parse($param; Is object)

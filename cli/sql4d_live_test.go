@@ -7,14 +7,16 @@ import (
 )
 
 // Live tests run only when FOURD_SQL=host:port points at the fixture server
-// (tests/fixture, see scripts/fixture.py).
+// (tests/fixture, see scripts/fixture.py). FOURD_SQL_TLS (an ssl_mode) and
+// FOURD_SQL_CA run them over TLS against a server with "Enable TLS" on.
 func liveSQL(t *testing.T) *sqlConn {
 	addr := os.Getenv("FOURD_SQL")
 	if addr == "" {
 		t.Skip("FOURD_SQL not set")
 	}
 	host, port := splitHostPort(addr, 19812)
-	c, err := dialSQL(host, port, "Designer", "", 5*time.Second)
+	sec := tlsSettings{Mode: os.Getenv("FOURD_SQL_TLS"), CA: os.Getenv("FOURD_SQL_CA")}
+	c, err := dialSQL(host, port, "Designer", "", 5*time.Second, sec)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,17 @@ the one 4D's ODBC driver uses. 4D does not publish a specification; this
 description comes from observing a 4D 21.2 server and is what the driver
 relies on. Everything below was verified against `tests/fixture`.
 
+## TLS
+
+With *Enable TLS* on (Settings → SQL, `<sql><publication enable_ssl="true">`),
+the server speaks TLS from the first byte on the same port: there is no
+in-protocol upgrade, and the protocol below runs inside the TLS session. 4D
+21.2 negotiated TLS 1.3. A plain-TCP client is reset when it sends its first
+request. A plain-TCP server, in turn, does not reject a TLS ClientHello; it
+waits, so a client only learns the server is plain when its handshake times
+out. Without its own certificate files, 4D serves a self-signed certificate
+(subject `www.4d.com`, no subject alternative names) generated at each start.
+
 ## Requests
 
 Text, CRLF line endings, ended by an empty line:

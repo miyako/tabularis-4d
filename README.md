@@ -63,12 +63,36 @@ the database types.
 | Host | Machine running 4D (`127.0.0.1`) |
 | SQL server port | 4D SQL server port, `19812` by default. Leave `0` to ask the bridge which port 4D uses. |
 | 4D user / 4D password | A 4D user allowed to use SQL. In a project without access control, `Designer` with an empty password. |
+| SSL/TLS tab | Encrypts the SQL connection when 4D's SQL server has **Enable TLS** on (Settings → SQL). See below. |
+
+#### Encrypting the SQL connection
+
+With *Enable TLS* on, 4D's SQL server speaks TLS from the first byte on the
+same port, and plain connections are refused. Pick the mode on the
+connection's SSL/TLS tab:
+
+| SSL mode | Behaviour |
+| --- | --- |
+| `disabled` | Plain TCP (default). |
+| `preferred` | TLS if the server speaks it, otherwise plain TCP. A plain server only fails the handshake after up to 3 seconds; later connections to it skip TLS. Not protected against an active attacker. |
+| `required` | TLS, certificate not verified: protects against eavesdropping only. |
+| `verify_ca` | TLS, certificate chain verified against *CA Certificate* (or the system roots); host name not checked. |
+| `verify_identity` | TLS, chain and host name verified. |
+
+*CA Certificate* is a PEM file; for a self-signed server certificate, give the
+certificate itself. *Client Certificate* and *Client Key* send a client
+certificate if the server asks for one.
+
+Without its own `key.pem`/`cert.pem`, 4D's SQL server uses a self-signed
+certificate it generates **at every start** (subject `www.4d.com`), so only
+`required` works with it: install a certificate on the server to use the
+verify modes.
 
 ### Plugin settings (Settings → Plugins → 4D)
 
 | Setting | Meaning |
 | --- | --- |
-| 4D bridge URL | `http://127.0.0.1:19813`, the address `Bridge.start()` listens on. Empty disables the bridge. |
+| 4D bridge URL | `http://127.0.0.1:27812`, the address `Bridge.start()` listens on. Empty disables the bridge. |
 | 4D bridge token | The token passed to `Bridge.start()`. |
 | Use the 4D SQL server | Turn off to work through the bridge only. |
 
@@ -93,8 +117,8 @@ Start the bridge from `On Startup` (4D) or `On Server Startup` (4D Server):
 
 ```4d
 var $status : Object
-$status:=cs.Tabularis4D.Bridge.new().start({listen: "127.0.0.1:19813"; token: $secret})
-// $status: {ok; status: "running"; port: 19813; url: "http://127.0.0.1:19813"; token}
+$status:=cs.Tabularis4D.Bridge.new().start({listen: "127.0.0.1:27812"; token: $secret})
+// $status: {ok; status: "running"; port: 27812; url: "http://127.0.0.1:27812"; token}
 ```
 
 and stop it from `On Exit` / `On Server Shutdown`:
@@ -103,7 +127,8 @@ and stop it from `On Exit` / `On Server Shutdown`:
 cs.Tabularis4D.Bridge.new().stop()
 ```
 
-- `listen` defaults to `127.0.0.1:19813`; use port `0` to let the OS choose
+- `listen` defaults to `127.0.0.1:27812`, away from the ports 4D itself uses
+  (19812 SQL, 19813 client/server, 19814); use port `0` to let the OS choose
   (read it back from `$status.port`).
 - `token` must be at least 16 characters; omit it to have one generated and
   returned in `$status.token`. Treat it as a password.
@@ -146,8 +171,7 @@ the catalog spelling when it is unambiguous.
 
 Known limits: 4D SQL errors carry only a generic description ("Failed to
 execute statement"); there is no statement cancellation, so the query-timeout
-setting is not offered; the SQL connection is not encrypted (use an SSH
-tunnel across networks); Tabularis's per-connection read-only mode is not
+setting is not offered; Tabularis's per-connection read-only mode is not
 offered because 4D's SQL server cannot enforce it.
 
 The SQL wire format the driver implements was established by observing a 4D
@@ -160,7 +184,7 @@ The SQL wire format the driver implements was established by observing a 4D
 | `tabularis-4d --version` | `{"protocol":1,"version":"0.1.3"}` |
 | `tabularis-4d describe` | versions and supported modes |
 | `tabularis-4d` | Tabularis driver: JSON-RPC 2.0 on stdin/stdout |
-| `tabularis-4d bridge --listen 127.0.0.1:19813` | bridge, started by the component; reads its token from stdin |
+| `tabularis-4d bridge --listen 127.0.0.1:27812` | bridge, started by the component; reads its token from stdin |
 
 ## Development
 
@@ -169,6 +193,7 @@ The SQL wire format the driver implements was established by observing a 4D
 python3 -m unittest discover -s tests -v
 python3 scripts/fixture.py start     # headless 4D with sample data, SQL server and bridge
 (cd cli && FOURD_SQL=127.0.0.1:19812 go test -run Live -v ./...)
+# against a server with Enable TLS on: add FOURD_SQL_TLS=required (or verify_ca with FOURD_SQL_CA=cert.pem)
 python3 tests/e2e_driver.py          # JSON-RPC session against the fixture
 python3 scripts/fixture.py stop
 ```

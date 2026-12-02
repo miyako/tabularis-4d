@@ -23,7 +23,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "tests/fixture/Project/Fixture.4DProject"
 STATE = Path(tempfile.gettempdir()) / "tabularis-4d-fixture.json"
-BRIDGE = {"bridgeListen": "127.0.0.1:19813", "bridgeToken": "fixture-token-0123456789"}
+BRIDGE = {"bridgeListen": "127.0.0.1:27812", "bridgeToken": "fixture-token-0123456789"}
 
 
 def find_4d():
@@ -59,10 +59,10 @@ def start(args):
                              "--startup-method=Fixture_serve", "--user-param=" + json.dumps(BRIDGE)],
                             stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     STATE.write_text(json.dumps({"pid": proc.pid, "data": str(data)}))
-    if not (wait_port(19812, 60) and wait_port(19813, 30)):
+    if not (wait_port(19812, 60) and wait_port(27812, 30)):
         stop(args)
         raise SystemExit(f"fixture did not start; see {data / 'fixture.log'}")
-    print(json.dumps({"sql": "127.0.0.1:19812", "bridge": "http://127.0.0.1:19813",
+    print(json.dumps({"sql": "127.0.0.1:19812", "bridge": "http://127.0.0.1:27812",
                       "token": BRIDGE["bridgeToken"], "pid": proc.pid, "data": str(data)}))
 
 

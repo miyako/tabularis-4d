@@ -43,6 +43,17 @@ class TabularisCLI(unittest.TestCase):
         _, changes = plan(ROOT, self.version, "miyako/tabularis-4d")
         self.assertEqual(changes, {})
 
+    def test_bump_rewrites_every_version_surface(self):
+        # A bump must leave no stale version behind (Build 0.1.2 failed on
+        # host feature cases that still expected the old --version output).
+        config, changes = plan(ROOT, "98.76.54", "miyako/tabularis-4d")
+        contract = json.loads(changes["tests/host/contract.json"])
+        for case in contract["feature"]["cases"]:
+            self.assertIn('"version":"98.76.54"', case["stdout"])
+            self.assertEqual(case["value"]["version"], "98.76.54")
+        for relative, text in changes.items():
+            self.assertNotIn('"version":"' + self.version + '"', text.replace('": "', '":"'), relative)
+
     def test_manifest_version_matches(self):
         manifest = json.loads((ROOT / "plugin/.tabularium").read_text())
         self.assertEqual(manifest["version"], self.version)

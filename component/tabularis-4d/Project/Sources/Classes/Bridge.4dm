@@ -3,7 +3,7 @@
 //
 //   var $bridge : cs.Tabularis4D.Bridge
 //   $bridge:=cs.Tabularis4D.Bridge.new()
-//   $status:=$bridge.start({listen: "127.0.0.1:19813"; token: $secret})
+//   $status:=$bridge.start({listen: "127.0.0.1:27812"; token: $secret})
 //   ...
 //   $bridge.stop()
 //
@@ -43,7 +43,7 @@ Function _decode($result : Object; $field : Text)->$decoded : Object
 	$decoded:=$result
 
 // Starts the bridge and waits until it listens (or fails, or timeout elapses).
-// $options: listen (Text, default "127.0.0.1:19813"), token (Text, >= 16 chars;
+// $options: listen (Text, default "127.0.0.1:27812"), token (Text, >= 16 chars;
 // generated when omitted), readOnly (Boolean), allowRemote (Boolean),
 // timeout (seconds to wait, default 10).
 // Returns {ok; status; port; url; token; error}.
@@ -53,7 +53,7 @@ Function start($options : Object)->$result : Object
 	var $deadline : Integer
 	$o:=($options=Null) ? {} : OB Copy($options)
 	If (Value type($o.listen)#Is text)
-		$o.listen:="127.0.0.1:19813"
+		$o.listen:="127.0.0.1:27812"
 	End if
 	If (Value type($o.token)#Is text)
 		$o.token:=Replace string(Generate UUID+Generate UUID; "-"; "")

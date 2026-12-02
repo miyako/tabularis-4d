@@ -17,6 +17,7 @@
     "triggers": false,
     "file_based": false,
     "connection_string": false,
+    "supports_ssl": true,
     "identifier_quote": "\"",
     "alter_primary_key": false,
     "manage_tables": false,
@@ -46,7 +47,7 @@
     "database": {"hidden": true}
   },
   "settings": [
-    {"key": "bridge_url", "label": "4D bridge URL", "type": "string", "description": "Optional. URL of the Tabularis4D component bridge, e.g. http://127.0.0.1:19813. Enables ORDA row editing, Object fields and browsing without the SQL server."},
+    {"key": "bridge_url", "label": "4D bridge URL", "type": "string", "description": "Optional. URL of the Tabularis4D component bridge, e.g. http://127.0.0.1:27812. Enables ORDA row editing, Object fields and browsing without the SQL server."},
     {"key": "bridge_token", "label": "4D bridge token", "type": "string", "description": "Bearer token the bridge was started with (Bridge.start({token})). Stored in Tabularis's plugin settings."},
     {"key": "use_sql_server", "label": "Use the 4D SQL server", "type": "boolean", "default": true, "description": "Turn off to work through the bridge alone (tables can be browsed and edited; ad-hoc SQL is unavailable)."}
   ],
