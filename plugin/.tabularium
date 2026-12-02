@@ -1,0 +1,69 @@
+{
+  "$schema": "https://registry.tabularis.dev/manifest.schema.json?kind=driver",
+  "id": "fourd",
+  "name": "4D",
+  "kind": "driver",
+  "engine": "fourd",
+  "paradigms": ["sql"],
+  "version": "0.1.0",
+  "description": "4D databases: SQL through the 4D SQL server, and ORDA catalog, browsing and row editing through the Tabularis4D component's loopback bridge.",
+  "default_port": 19812,
+  "default_username": "Designer",
+  "executable": "tabularis-4d",
+  "capabilities": {
+    "schemas": false,
+    "views": true,
+    "routines": false,
+    "triggers": false,
+    "file_based": false,
+    "connection_string": false,
+    "identifier_quote": "\"",
+    "alter_primary_key": false,
+    "manage_tables": false,
+    "table_export": false,
+    "table_import": false,
+    "sql_dialect": "generic",
+    "sql_syntax": {
+      "extends": "generic",
+      "quotes": [
+        {"open": "'", "kind": "string", "escape": "double"},
+        {"open": "\"", "kind": "identifier", "escape": "double"},
+        {"open": "[", "close": "]", "kind": "identifier", "escape": "none"}
+      ],
+      "hash_comments": false,
+      "nested_block_comments": false,
+      "dollar_quoting": false,
+      "string_escape": "standard",
+      "boolean_literals": "keywords",
+      "formatter": "sql"
+    }
+  },
+  "connection_fields": {
+    "host": {"placeholder": "127.0.0.1"},
+    "port": {"label": "SQL server port", "placeholder": "19812"},
+    "username": {"label": "4D user", "placeholder": "Designer"},
+    "password": {"label": "4D password"},
+    "database": {"hidden": true}
+  },
+  "settings": [
+    {"key": "bridge_url", "label": "4D bridge URL", "type": "string", "description": "Optional. URL of the Tabularis4D component bridge, e.g. http://127.0.0.1:19813. Enables ORDA row editing, Object fields and browsing without the SQL server."},
+    {"key": "bridge_token", "label": "4D bridge token", "type": "string", "description": "Bearer token the bridge was started with (Bridge.start({token})). Stored in Tabularis's plugin settings."},
+    {"key": "use_sql_server", "label": "Use the 4D SQL server", "type": "boolean", "default": true, "description": "Turn off to work through the bridge alone (tables can be browsed and edited; ad-hoc SQL is unavailable)."}
+  ],
+  "data_types": [
+    {"name": "BOOLEAN", "category": "other", "requires_length": false, "requires_precision": false},
+    {"name": "SMALLINT", "category": "numeric", "requires_length": false, "requires_precision": false},
+    {"name": "INT", "category": "numeric", "requires_length": false, "requires_precision": false},
+    {"name": "INT64", "category": "numeric", "requires_length": false, "requires_precision": false},
+    {"name": "REAL", "category": "numeric", "requires_length": false, "requires_precision": false},
+    {"name": "FLOAT", "category": "numeric", "requires_length": false, "requires_precision": false},
+    {"name": "DATE", "category": "date", "requires_length": false, "requires_precision": false},
+    {"name": "TIME", "category": "date", "requires_length": false, "requires_precision": false},
+    {"name": "VARCHAR", "category": "string", "requires_length": true, "requires_precision": false, "default_length": "255"},
+    {"name": "TEXT", "category": "string", "requires_length": false, "requires_precision": false},
+    {"name": "PICTURE", "category": "binary", "requires_length": false, "requires_precision": false},
+    {"name": "BLOB", "category": "binary", "requires_length": false, "requires_precision": false},
+    {"name": "OBJECT", "category": "json", "requires_length": false, "requires_precision": false},
+    {"name": "JSON", "category": "json", "requires_length": false, "requires_precision": false}
+  ]
+}

@@ -1,0 +1,496 @@
+{
+	"_method_": {},
+	"cs.Tabularis4D": {
+		"_Catalog": {
+			"new()": {
+				"Syntax": "**.new**( *readOnly* : Boolean )",
+				"Params": [
+					[
+						"readOnly",
+						"Boolean",
+						"->"
+					]
+				],
+				"Summary": ""
+			}
+		},
+		"Bridge": {
+			"new()": {
+				"Syntax": "**.new**( *target* : Text )",
+				"Params": [
+					[
+						"target",
+						"Text",
+						"->"
+					]
+				],
+				"Summary": ""
+			}
+		},
+		"_BridgeAgent": {
+			"new()": {
+				"Syntax": "**.new**( *options* : Object; *state* : Object )",
+				"Params": [
+					[
+						"options",
+						"Object",
+						"->"
+					],
+					[
+						"state",
+						"Object",
+						"->"
+					]
+				],
+				"Summary": ""
+			}
+		},
+		"_CLI": {
+			"new()": {
+				"Syntax": "**.new**( *executableName* : Text; *target* : Text )",
+				"Params": [
+					[
+						"executableName",
+						"Text",
+						"->"
+					],
+					[
+						"target",
+						"Text",
+						"->"
+					]
+				],
+				"Summary": ""
+			}
+		}
+	},
+	"_Catalog": {
+		"blob()": {
+			"Syntax": "**.blob**( *params* : Object )->result : Object",
+			"Params": [
+				[
+					"params",
+					"Object",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"update()": {
+			"Syntax": "**.update**( *params* : Object )->result : Object",
+			"Params": [
+				[
+					"params",
+					"Object",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"foreignKeys()": {
+			"Syntax": "**.foreignKeys**( *params* : Object )->keys : Collection",
+			"Params": [
+				[
+					"params",
+					"Object",
+					"->"
+				],
+				[
+					"keys",
+					"Collection",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"select()": {
+			"Syntax": "**.select**( *params* : Object )->result : Object",
+			"Params": [
+				[
+					"params",
+					"Object",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"indexes()": {
+			"Syntax": "**.indexes**( *params* : Object )->indexes : Collection",
+			"Params": [
+				[
+					"params",
+					"Object",
+					"->"
+				],
+				[
+					"indexes",
+					"Collection",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"columns()": {
+			"Syntax": "**.columns**( *params* : Object )->columns : Collection",
+			"Params": [
+				[
+					"params",
+					"Object",
+					"->"
+				],
+				[
+					"columns",
+					"Collection",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"insert()": {
+			"Syntax": "**.insert**( *params* : Object )->result : Object",
+			"Params": [
+				[
+					"params",
+					"Object",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"delete()": {
+			"Syntax": "**.delete**( *params* : Object )->result : Object",
+			"Params": [
+				[
+					"params",
+					"Object",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"dispatch()": {
+			"Syntax": "**.dispatch**( *method* : Text; *params* : Object )->reply : Object",
+			"Params": [
+				[
+					"method",
+					"Text",
+					"->"
+				],
+				[
+					"params",
+					"Object",
+					"->"
+				],
+				[
+					"reply",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"tables()": {
+			"Syntax": "**.tables**()->tables : Collection",
+			"Params": [
+				[
+					"tables",
+					"Collection",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"info()": {
+			"Syntax": "**.info**()->info : Object",
+			"Params": [
+				[
+					"info",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"readOnly": {
+			"Syntax": "readOnly : Boolean"
+		}
+	},
+	"Bridge": {
+		"stop()": {
+			"Syntax": "**.stop**()->result : Object",
+			"Params": [
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"start()": {
+			"Syntax": "**.start**( *options* : Object )->result : Object",
+			"Params": [
+				[
+					"options",
+					"Object",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"get status()": {
+			"Syntax": "**.get status**()->result : Object",
+			"Params": [
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"version()": {
+			"Syntax": "**.version**()->result : Object",
+			"Params": [
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		}
+	},
+	"_Process": {
+		"execute()": {
+			"Syntax": "**.execute**( *file* : 4D.File; *arguments* : Collection )->result : Object",
+			"Params": [
+				[
+					"file",
+					"4D.File",
+					"->"
+				],
+				[
+					"arguments",
+					"Collection",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"quote()": {
+			"Syntax": "**.quote**( *argument* : Text )->quoted : Text",
+			"Params": [
+				[
+					"argument",
+					"Text",
+					"->"
+				],
+				[
+					"quoted",
+					"Text",
+					"<-"
+				]
+			],
+			"Summary": ""
+		}
+	},
+	"_BridgeAgent": {
+		"onTerminate()": {
+			"Syntax": "**.onTerminate**( *worker* : 4D.SystemWorker; *event* : Object )",
+			"Params": [
+				[
+					"worker",
+					"4D.SystemWorker",
+					"->"
+				],
+				[
+					"event",
+					"Object",
+					"->"
+				]
+			],
+			"Summary": ""
+		},
+		"onError()": {
+			"Syntax": "**.onError**( *worker* : 4D.SystemWorker; *event* : Object )",
+			"Params": [
+				[
+					"worker",
+					"4D.SystemWorker",
+					"->"
+				],
+				[
+					"event",
+					"Object",
+					"->"
+				]
+			],
+			"Summary": ""
+		},
+		"onDataError()": {
+			"Syntax": "**.onDataError**( *worker* : 4D.SystemWorker; *event* : Object )",
+			"Params": [
+				[
+					"worker",
+					"4D.SystemWorker",
+					"->"
+				],
+				[
+					"event",
+					"Object",
+					"->"
+				]
+			],
+			"Summary": ""
+		},
+		"onData()": {
+			"Syntax": "**.onData**( *worker* : 4D.SystemWorker; *event* : Object )",
+			"Params": [
+				[
+					"worker",
+					"4D.SystemWorker",
+					"->"
+				],
+				[
+					"event",
+					"Object",
+					"->"
+				]
+			],
+			"Summary": ""
+		},
+		"alive()": {
+			"Syntax": "**.alive**()->alive : Boolean",
+			"Params": [
+				[
+					"alive",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"stop()": {
+			"Syntax": "**.stop**()",
+			"Params": [],
+			"Summary": ""
+		},
+		"launch()": {
+			"Syntax": "**.launch**()",
+			"Params": [],
+			"Summary": ""
+		},
+		"stopping": {
+			"Syntax": "stopping : Boolean"
+		},
+		"buffer": {
+			"Syntax": "buffer : Text"
+		},
+		"catalog": {
+			"Syntax": "catalog : cs.Tabularis4D._Catalog"
+		},
+		"state": {
+			"Syntax": "state : Object"
+		},
+		"worker": {
+			"Syntax": "worker : 4D.SystemWorker"
+		},
+		"currentDirectory": {
+			"Syntax": "currentDirectory : 4D.Folder"
+		},
+		"hideWindow": {
+			"Syntax": "hideWindow : Boolean"
+		},
+		"options": {
+			"Syntax": "options : Object"
+		},
+		"encoding": {
+			"Syntax": "encoding : Text"
+		},
+		"dataType": {
+			"Syntax": "dataType : Text"
+		}
+	},
+	"_CLI": {
+		"execute()": {
+			"Syntax": "**.execute**( *arguments* : Collection )->result : Object",
+			"Params": [
+				[
+					"arguments",
+					"Collection",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"resolve()": {
+			"Syntax": "**.resolve**()->result : Object",
+			"Params": [
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"get compiled()": {
+			"Syntax": "**.get compiled**()->compiled : Boolean",
+			"Params": [
+				[
+					"compiled",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"target": {
+			"Syntax": "target : Text"
+		},
+		"executableName": {
+			"Syntax": "executableName : Text"
+		}
+	}
+}

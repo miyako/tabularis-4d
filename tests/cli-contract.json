@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "cases": [
+    {"args": ["--version"], "exitCode": 0, "stdout": {"protocol": 1, "version": "$VERSION"}, "stderr": ""},
+    {"args": ["describe"], "exitCode": 0, "stdout": {"protocol": 1, "version": "$VERSION", "bridgeProtocol": 1, "modes": ["plugin", "bridge"]}, "stderr": ""},
+    {"args": ["inspect", "--text", "世界 \"quote\" \\slash\n"], "exitCode": 0, "stdout": {"protocol": 1, "text": "世界 \"quote\" \\slash\n"}, "stderr": ""},
+    {"args": ["bridge", "--listen", "0.0.0.0:0"], "exitCode": 2, "stdout": "", "stderr": {"protocol": 1, "error": {"code": "invalid_arguments", "message": "refusing a non-loopback --listen address without --allow-remote"}}},
+    {"args": ["bridge", "--listen", "nonsense"], "exitCode": 2, "stdout": "", "stderr": {"protocol": 1, "error": {"code": "invalid_arguments", "message": "invalid --listen address"}}},
+    {"args": ["unknown"], "exitCode": 2, "stdout": "", "stderr": {"protocol": 1, "error": {"code": "invalid_arguments", "message": "usage: tabularis-4d [bridge --listen host:port | describe | inspect --text T | --version]"}}}
+  ]
+}

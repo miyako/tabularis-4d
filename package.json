@@ -1,0 +1,15 @@
+{
+  "name": "tabularis-4d",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tabularis database driver for 4D: SQL server wire protocol plus an ORDA loopback bridge component",
+  "license": "MIT",
+  "tool": {
+    "platform": "macos",
+    "branch": "21.x",
+    "version": "21.1",
+    "build": "100562",
+    "arch": "arm",
+    "sha256": "98c5ebfd20135ee0f2874344bd055aae39f5d84a542f14d385292bbaa5451cd4"
+  }
+}

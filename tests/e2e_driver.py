@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""End-to-end JSON-RPC session against the running fixture (scripts/fixture.py).
+
+Not collected by `unittest discover` (needs a live 4D). Run it directly:
+
+    python3 scripts/fixture.py start && python3 tests/e2e_driver.py; python3 scripts/fixture.py stop
+"""
+import base64
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+CONN = {"driver": "fourd", "host": "127.0.0.1", "port": 19812, "username": "Designer", "password": ""}
+BRIDGE = {"bridge_url": "http://127.0.0.1:19813", "bridge_token": "fixture-token-0123456789"}
+
+
+class Driver:
+    """One plugin process; requests are sent one at a time, like Tabularis."""
+
+    def __init__(self, binary, settings):
+        self.proc = subprocess.Popen([str(binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.seq = 0
+        self.call("initialize", {"settings": settings})
+
+    def call(self, method, params=None, **extra):
+        self.seq += 1
+        body = {"params": CONN, **extra} if params is None else params
+        self.proc.stdin.write((json.dumps({"jsonrpc": "2.0", "id": self.seq, "method": method, "params": body}) + "\n").encode())
+        self.proc.stdin.flush()
+        reply = json.loads(self.proc.stdout.readline())
+        assert reply["id"] == self.seq
+        return reply
+
+    def ok(self, method, **extra):
+        reply = self.call(method, **extra)
+        if "error" in reply:
+            raise AssertionError(f"{method}: {reply['error']}")
+        return reply["result"]
+
+    def close(self):
+        self.proc.stdin.close()
+        self.proc.wait(10)
+
+
+class EndToEnd(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.binary = Path(cls.temp.name) / "tabularis-4d"
+        subprocess.run(["go", "build", "-o", str(cls.binary), "."], cwd=ROOT / "cli", check=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    def driver(self, **settings):
+        d = Driver(self.binary, settings)
+        self.addCleanup(d.close)
+        return d
+
+    def test_sql_catalog(self):
+        d = self.driver()
+        self.assertEqual(d.ok("test_connection"), {"success": True})
+        self.assertEqual([t["name"] for t in d.ok("get_tables", schema=None)], ["Customers", "Orders"])
+        cols = {c["name"]: c for c in d.ok("get_columns", table="Orders", schema=None)}
+        self.assertEqual(cols["ID"]["data_type"], "INT")
+        self.assertTrue(cols["ID"]["is_pk"] and cols["ID"]["is_auto_increment"])
+        self.assertEqual(cols["serial"]["data_type"], "INT64")
+        alpha = {c["name"]: c for c in d.ok("get_columns", table="Customers", schema=None)}
+        self.assertEqual((alpha["name"]["character_maximum_length"], alpha["email"]["character_maximum_length"]), (80, 255))
+        self.assertEqual(cols["placedAt"]["data_type"], "TIME")
+        fks = d.ok("get_foreign_keys", table="Orders", schema=None)
+        self.assertEqual((fks[0]["column_name"], fks[0]["ref_table"], fks[0]["ref_column"]), ("customerID", "Customers", "ID"))
+        idx = {i["name"]: i for i in d.ok("get_indexes", table="Customers", schema=None)}
+        self.assertTrue(idx["PRIMARY"]["is_primary"])
+        self.assertEqual((idx["idx_email"]["column_name"], idx["idx_email"]["seq_in_index"]), ("email", 1))
+        snap = d.ok("get_schema_snapshot", schema=None)
+        self.assertEqual(len(snap), 2)
+
+    def test_sql_browse_paging(self):
+        d = self.driver()
+        r = d.ok("execute_query", query='SELECT * FROM "Customers" ORDER BY "ID"', limit=10, page=3, schema=None)
+        self.assertEqual(r["pagination"], {"page": 3, "page_size": 10, "total_rows": r["pagination"]["total_rows"], "has_more": False})
+        self.assertEqual(r["rows"][0][0], 21)
+        r = d.ok("execute_query", query='SELECT * FROM (SELECT * FROM "Orders" ORDER BY "ID" LIMIT 3) AS limited_subset', limit=None, page=1)
+        self.assertEqual(len(r["rows"]), 3)
+        r = d.ok("execute_query", query="SELECT id, amount FROM Orders WHERE id = 2", limit=None, page=1)
+        self.assertEqual(r["columns"], ["ID", "amount"])
+        self.assertEqual(r["rows"], [[2, 2.5]])
+
+    def test_sql_errors(self):
+        d = self.driver()
+        err = d.call("execute_query", query="SELECT nope FROM Customers", limit=None, page=1)["error"]
+        self.assertIn("4D SQL error", err["message"])
+        self.assertEqual(d.ok("execute_query", query="SELECT COUNT(*) FROM Orders", limit=None, page=1)["columns"], ["expression"])
+
+    def test_sql_writes_without_bridge(self):
+        d = self.driver()
+        d.ok("insert_record", table="Customers", data={"name": "e2e sql", "created": "2026-01-02", "active": True})
+        rows = d.ok("execute_query", query="SELECT ID, created, active FROM Customers WHERE name = 'e2e sql'", limit=None, page=1)["rows"]
+        self.assertEqual(rows[0][1:], ["2026-01-02", True])
+        pk = rows[0][0]
+        self.assertEqual(d.ok("update_record", table="Customers", pk_col="ID", pk_val=pk, col_name="active", new_val=False), 1)
+        self.assertEqual(d.ok("delete_record", table="Customers", pk_col="ID", pk_val=pk), 1)
+
+    def test_hybrid_orda_writes_and_blobs(self):
+        d = self.driver(**BRIDGE)
+        d.ok("insert_record", table="Customers", data={"name": "e2e orda", "extra": {"k": [1, 2]}})
+        rows = d.ok("execute_query", query="SELECT ID FROM Customers WHERE name = 'e2e orda'", limit=None, page=1)["rows"]
+        pk = rows[0][0]
+        payload = "BLOB:3:application/octet-stream:" + base64.b64encode(b"\x00\x01\x02").decode()
+        self.assertEqual(d.ok("update_record", table="Orders", pk_col="ID", pk_val=1, col_name="doc", new_val=payload), 1)
+        self.assertTrue(d.ok("fetch_blob_as_data_url", table="Orders", col_name="doc", pk_map={"ID": 1}).endswith(":AAEC"))
+        self.assertEqual(d.ok("delete_record", table="Customers", pk_col="ID", pk_val=pk), 1)
+
+    def test_bridge_only(self):
+        d = self.driver(use_sql_server=False, **BRIDGE)
+        self.assertEqual(d.ok("get_databases"), ["Fixture"])
+        cols = {c["name"]: c for c in d.ok("get_columns", table="Customers", schema=None)}
+        self.assertEqual(cols["extra"]["data_type"], "JSON")
+        idx = d.ok("get_indexes", table="Customers", schema=None)
+        self.assertTrue(all({"name", "column_name", "seq_in_index"} <= set(i) for i in idx))
+        r = d.ok("execute_query", query='SELECT * FROM "Orders" ORDER BY "amount" DESC', limit=5, page=1, schema=None)
+        self.assertEqual(len(r["rows"]), 5)
+        self.assertTrue(r["pagination"]["has_more"])
+        err = d.call("execute_query", query="SELECT COUNT(*) FROM Orders", limit=None, page=1)["error"]
+        self.assertIn("can only browse", err["message"])
+
+
+if __name__ == "__main__":
+    unittest.main()
