@@ -49,7 +49,7 @@ and waits up to 5 seconds for `status` to become `stopped`. Returns `status`.
 
 ### version() : Object
 
-Runs `tabularis-4d --version` (stdout `{"protocol":1,"version":"0.1.1"}`):
+Runs `tabularis-4d --version` (stdout `{"protocol":1,"version":"0.1.2"}`):
 `{ok; stdout; stderr; exitCode; value: {protocol; version}}`
 or `{ok: False; error: {code; message}}`.
 

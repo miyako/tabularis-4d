@@ -1,6 +1,6 @@
 {
   "name": "tabularis-4d",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Tabularis database driver for 4D: SQL server wire protocol plus an ORDA loopback bridge component",
   "license": "MIT",
