@@ -48,11 +48,31 @@ type fk struct {
 	Seq       int     `json:"seq_in_fk"`
 }
 
+// index is one 4D index; the bridge reports this shape.
 type index struct {
 	Name      string   `json:"index_name"`
 	Columns   []string `json:"columns"`
 	IsUnique  bool     `json:"is_unique"`
 	IsPrimary bool     `json:"is_primary"`
+}
+
+// indexColumn is Tabularis's Index: one row per indexed column.
+type indexColumn struct {
+	Name      string `json:"name"`
+	Column    string `json:"column_name"`
+	IsUnique  bool   `json:"is_unique"`
+	IsPrimary bool   `json:"is_primary"`
+	Seq       int    `json:"seq_in_index"`
+}
+
+func indexRows(ix []index) []indexColumn {
+	out := []indexColumn{}
+	for _, x := range ix {
+		for i, c := range x.Columns {
+			out = append(out, indexColumn{x.Name, c, x.IsUnique, x.IsPrimary, i + 1})
+		}
+	}
+	return out
 }
 
 func asInt(v any) int64 {
@@ -130,7 +150,8 @@ func (s *session) sqlColumns(table string) ([]column, error) {
 			c.DataType = "TYPE_" + strconv.FormatInt(code, 10)
 		}
 		if code == 10 {
-			if n := asInt(r[2]); n > 0 {
+			// DATA_LENGTH is in UTF-16 bytes; the Alpha limit is in characters.
+			if n := asInt(r[2]) / 2; n > 0 {
 				c.CharMaxLength = &n
 			}
 		}
@@ -209,7 +230,7 @@ func (s *session) indexes(table string) (any, error) {
 	out := []index{}
 	if !s.preferSQL() {
 		err := s.callBridge("indexes", map[string]any{"table": table}, &out)
-		return out, err
+		return indexRows(out), err
 	}
 	ix, err := s.query("SELECT INDEX_ID, INDEX_NAME, UNIQUENESS FROM _USER_INDEXES WHERE TABLE_NAME = " + quoteString(table))
 	if err != nil {
@@ -250,7 +271,7 @@ func (s *session) indexes(table string) (any, error) {
 		}
 		out = append(out, *x)
 	}
-	return out, nil
+	return indexRows(out), nil
 }
 
 func (s *session) views() (any, error) {

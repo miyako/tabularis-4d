@@ -70,12 +70,14 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(cols["ID"]["data_type"], "INT")
         self.assertTrue(cols["ID"]["is_pk"] and cols["ID"]["is_auto_increment"])
         self.assertEqual(cols["serial"]["data_type"], "INT64")
+        alpha = {c["name"]: c for c in d.ok("get_columns", table="Customers", schema=None)}
+        self.assertEqual((alpha["name"]["character_maximum_length"], alpha["email"]["character_maximum_length"]), (80, 255))
         self.assertEqual(cols["placedAt"]["data_type"], "TIME")
         fks = d.ok("get_foreign_keys", table="Orders", schema=None)
         self.assertEqual((fks[0]["column_name"], fks[0]["ref_table"], fks[0]["ref_column"]), ("customerID", "Customers", "ID"))
-        idx = {i["index_name"]: i for i in d.ok("get_indexes", table="Customers", schema=None)}
+        idx = {i["name"]: i for i in d.ok("get_indexes", table="Customers", schema=None)}
         self.assertTrue(idx["PRIMARY"]["is_primary"])
-        self.assertEqual(idx["idx_email"]["columns"], ["email"])
+        self.assertEqual((idx["idx_email"]["column_name"], idx["idx_email"]["seq_in_index"]), ("email", 1))
         snap = d.ok("get_schema_snapshot", schema=None)
         self.assertEqual(len(snap), 2)
 
@@ -120,6 +122,8 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(d.ok("get_databases"), ["Fixture"])
         cols = {c["name"]: c for c in d.ok("get_columns", table="Customers", schema=None)}
         self.assertEqual(cols["extra"]["data_type"], "JSON")
+        idx = d.ok("get_indexes", table="Customers", schema=None)
+        self.assertTrue(all({"name", "column_name", "seq_in_index"} <= set(i) for i in idx))
         r = d.ok("execute_query", query='SELECT * FROM "Orders" ORDER BY "amount" DESC', limit=5, page=1, schema=None)
         self.assertEqual(len(r["rows"]), 5)
         self.assertTrue(r["pagination"]["has_more"])
