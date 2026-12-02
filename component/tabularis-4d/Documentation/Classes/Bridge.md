@@ -7,7 +7,7 @@ instance; it lives in the worker `Tabularis4D.bridge`.
 ```4d
 var $bridge : cs.Tabularis4D.Bridge
 $bridge:=cs.Tabularis4D.Bridge.new()
-$status:=$bridge.start({listen: "127.0.0.1:19813"; token: $secret})
+$status:=$bridge.start({listen: "127.0.0.1:27812"; token: $secret})
 ...
 $bridge.stop()
 ```
@@ -25,7 +25,7 @@ Launches the bundled `tabularis-4d bridge` process and waits until it listens.
 
 | Option | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `listen` | Text | `127.0.0.1:19813` | Address and port. Port `0` lets the OS choose. |
+| `listen` | Text | `127.0.0.1:27812` | Address and port. The default stays clear of 4D's own ports (19812–19814). Port `0` lets the OS choose. |
 | `token` | Text | generated | Bearer token clients must send; at least 16 characters. |
 | `readOnly` | Boolean | `False` | Refuse `insert`, `update` and `delete`. |
 | `allowRemote` | Boolean | `False` | Permit a non-loopback `listen` address (plain HTTP). |

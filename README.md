@@ -68,7 +68,7 @@ the database types.
 
 | Setting | Meaning |
 | --- | --- |
-| 4D bridge URL | `http://127.0.0.1:19813`, the address `Bridge.start()` listens on. Empty disables the bridge. |
+| 4D bridge URL | `http://127.0.0.1:27812`, the address `Bridge.start()` listens on. Empty disables the bridge. |
 | 4D bridge token | The token passed to `Bridge.start()`. |
 | Use the 4D SQL server | Turn off to work through the bridge only. |
 
@@ -93,8 +93,8 @@ Start the bridge from `On Startup` (4D) or `On Server Startup` (4D Server):
 
 ```4d
 var $status : Object
-$status:=cs.Tabularis4D.Bridge.new().start({listen: "127.0.0.1:19813"; token: $secret})
-// $status: {ok; status: "running"; port: 19813; url: "http://127.0.0.1:19813"; token}
+$status:=cs.Tabularis4D.Bridge.new().start({listen: "127.0.0.1:27812"; token: $secret})
+// $status: {ok; status: "running"; port: 27812; url: "http://127.0.0.1:27812"; token}
 ```
 
 and stop it from `On Exit` / `On Server Shutdown`:
@@ -103,7 +103,8 @@ and stop it from `On Exit` / `On Server Shutdown`:
 cs.Tabularis4D.Bridge.new().stop()
 ```
 
-- `listen` defaults to `127.0.0.1:19813`; use port `0` to let the OS choose
+- `listen` defaults to `127.0.0.1:27812`, away from the ports 4D itself uses
+  (19812 SQL, 19813 client/server, 19814); use port `0` to let the OS choose
   (read it back from `$status.port`).
 - `token` must be at least 16 characters; omit it to have one generated and
   returned in `$status.token`. Treat it as a password.
@@ -160,7 +161,7 @@ The SQL wire format the driver implements was established by observing a 4D
 | `tabularis-4d --version` | `{"protocol":1,"version":"0.1.0"}` |
 | `tabularis-4d describe` | versions and supported modes |
 | `tabularis-4d` | Tabularis driver: JSON-RPC 2.0 on stdin/stdout |
-| `tabularis-4d bridge --listen 127.0.0.1:19813` | bridge, started by the component; reads its token from stdin |
+| `tabularis-4d bridge --listen 127.0.0.1:27812` | bridge, started by the component; reads its token from stdin |
 
 ## Development
 

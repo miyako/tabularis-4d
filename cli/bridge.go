@@ -2,13 +2,13 @@ package main
 
 // Bridge mode: started by the 4D component through 4D.SystemWorker.
 //
-//	tabularis-4d bridge --listen 127.0.0.1:19813 [--allow-remote]
+//	tabularis-4d bridge --listen 127.0.0.1:27812 [--allow-remote]
 //
 // The component writes newline-delimited JSON to stdin and reads it from
 // stdout (protocol 1):
 //
 //	4D  -> CLI  {"kind":"hello","protocol":1,"token":"..."}        first line
-//	CLI -> 4D   {"kind":"ready","protocol":1,"port":19813}
+//	CLI -> 4D   {"kind":"ready","protocol":1,"port":27812}
 //	CLI -> 4D   {"kind":"request","id":"7","method":"tables","params":{...}}
 //	4D  -> CLI  {"kind":"response","id":"7","result":...}
 //	4D  -> CLI  {"kind":"response","id":"7","error":{"code":"...","message":"..."}}

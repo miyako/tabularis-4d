@@ -15,7 +15,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CONN = {"driver": "fourd", "host": "127.0.0.1", "port": 19812, "username": "Designer", "password": ""}
-BRIDGE = {"bridge_url": "http://127.0.0.1:19813", "bridge_token": "fixture-token-0123456789"}
+BRIDGE = {"bridge_url": "http://127.0.0.1:27812", "bridge_token": "fixture-token-0123456789"}
 
 
 class Driver:
