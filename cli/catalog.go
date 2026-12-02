@@ -294,6 +294,9 @@ func (s *session) views() (any, error) {
 }
 
 func (s *session) viewColumns(view string) (any, error) {
+	if err := checkIdent("view", view); err != nil {
+		return nil, err
+	}
 	c, err := s.sql()
 	if err != nil {
 		return nil, err
@@ -544,6 +547,9 @@ func (s *session) insert(table string, data map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(data) == 0 {
+		return nil, invalidParams("data is empty")
+	}
 	var names, vals []string
 	keys := make([]string, 0, len(data))
 	for k := range data {
@@ -551,9 +557,9 @@ func (s *session) insert(table string, data map[string]any) (any, error) {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		lit, err := sqlLiteral(data[k], cols[k])
+		lit, err := cols.literal(k, data[k])
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", k, err)
+			return nil, err
 		}
 		names = append(names, quoteIdent(k))
 		vals = append(vals, lit)
@@ -582,11 +588,11 @@ func (s *session) update(table, pkCol string, pkVal any, col string, val any) (a
 	if err != nil {
 		return nil, err
 	}
-	lit, err := sqlLiteral(val, cols[col])
+	lit, err := cols.literal(col, val)
 	if err != nil {
 		return nil, err
 	}
-	key, err := sqlLiteral(pkVal, cols[pkCol])
+	key, err := cols.literal(pkCol, pkVal)
 	if err != nil {
 		return nil, err
 	}
@@ -617,7 +623,7 @@ func (s *session) deleteRow(table, pkCol string, pkVal any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	key, err := sqlLiteral(pkVal, cols[pkCol])
+	key, err := cols.literal(pkCol, pkVal)
 	if err != nil {
 		return nil, err
 	}
@@ -653,9 +659,12 @@ func (s *session) blob(table, col string, pk map[string]any) ([]byte, string, er
 	if err != nil {
 		return nil, "", err
 	}
+	if _, err := cols.code(col); err != nil {
+		return nil, "", err
+	}
 	var where []string
 	for k, v := range pk {
-		lit, err := sqlLiteral(v, cols[k])
+		lit, err := cols.literal(k, v)
 		if err != nil {
 			return nil, "", err
 		}
@@ -682,16 +691,61 @@ func isUnreachable(err error) bool {
 	return !errors.As(err, &be)
 }
 
-func (s *session) typeMap(table string) (map[string]int64, error) {
+// columnTypes maps a table's catalog column names to 4D type codes. The SQL
+// the driver generates only uses names found here, so a table or column name
+// supplied by the caller can never change the statement.
+type columnTypes struct {
+	table string
+	codes map[string]int64
+}
+
+func (s *session) typeMap(table string) (*columnTypes, error) {
+	if err := checkIdent("table", table); err != nil {
+		return nil, err
+	}
 	cols, err := s.sqlColumns(table)
 	if err != nil {
 		return nil, err
 	}
-	m := map[string]int64{}
+	m := &columnTypes{table: table, codes: map[string]int64{}}
 	for _, c := range cols {
-		m[c.Name] = c.code
+		m.codes[c.Name] = c.code
 	}
 	return m, nil
+}
+
+// code returns a column's type code, or an error naming an unknown column.
+func (m *columnTypes) code(column string) (int64, error) {
+	if err := checkIdent("column", column); err != nil {
+		return 0, err
+	}
+	c, ok := m.codes[column]
+	if !ok {
+		return 0, fmt.Errorf("unknown column %q in table %q", column, m.table)
+	}
+	return c, nil
+}
+
+// literal checks the column and renders v as a 4D SQL literal of its type.
+func (m *columnTypes) literal(column string, v any) (string, error) {
+	code, err := m.code(column)
+	if err != nil {
+		return "", err
+	}
+	lit, err := sqlLiteral(v, code)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", column, err)
+	}
+	return lit, nil
+}
+
+// checkIdent rejects names that cannot be written as a [bracketed] 4D SQL
+// identifier: 4D SQL has no escape for "]".
+func checkIdent(kind, name string) error {
+	if name == "" || strings.ContainsAny(name, "]\x00\r\n") {
+		return fmt.Errorf("invalid %s name %q", kind, name)
+	}
+	return nil
 }
 
 var numeric = regexp.MustCompile(`^-?\d+(\.\d+)?([eE][-+]?\d+)?$`)

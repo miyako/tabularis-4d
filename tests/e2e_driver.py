@@ -107,6 +107,31 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(d.ok("update_record", table="Customers", pk_col="ID", pk_val=pk, col_name="active", new_val=False), 1)
         self.assertEqual(d.ok("delete_record", table="Customers", pk_col="ID", pk_val=pk), 1)
 
+    def test_sql_writes_reject_crafted_identifiers(self):
+        # SQL only, and SQL after an unreachable bridge (the write fallback path).
+        for settings in ({}, {"bridge_url": "http://127.0.0.1:9", "bridge_token": "x" * 16}):
+            d = self.driver(**settings)
+            before = d.ok("execute_query", query="SELECT COUNT(*) FROM Customers WHERE active = TRUE", limit=None, page=1)
+            for method, extra, message in (
+                    ("update_record", dict(table="Customers", pk_col="ID", pk_val=1,
+                                           col_name="active] = TRUE WHERE [ID", new_val=True), "invalid column name"),
+                    ("update_record", dict(table="Customers", pk_col="ID] > 0 OR [ID", pk_val=1,
+                                           col_name="active", new_val=True), "invalid column name"),
+                    ("update_record", dict(table="Customers", pk_col="ID", pk_val=1,
+                                           col_name="nope", new_val=1), 'unknown column "nope"'),
+                    ("update_record", dict(table="Customers", pk_col="ID", pk_val="1 OR 1=1",
+                                           col_name="active", new_val=True), "not a number"),
+                    ("delete_record", dict(table="Customers] WHERE [ID", pk_col="ID", pk_val=1), "invalid table name"),
+                    ("insert_record", dict(table="Customers", data={"name": "x", "email]) VALUES ('a'); --": "b"}),
+                     "invalid column name"),
+                    ("fetch_blob_as_data_url", dict(table="Orders", col_name="doc] FROM [Customers", pk_map={"ID": 1}),
+                     "invalid column name")):
+                with self.subTest(settings=settings, method=method, message=message):
+                    err = d.call(method, **extra)["error"]
+                    self.assertIn(message, err["message"])
+            after = d.ok("execute_query", query="SELECT COUNT(*) FROM Customers WHERE active = TRUE", limit=None, page=1)
+            self.assertEqual(before["rows"], after["rows"])
+
     def test_hybrid_orda_writes_and_blobs(self):
         d = self.driver(**BRIDGE)
         d.ok("insert_record", table="Customers", data={"name": "e2e orda", "extra": {"k": [1, 2]}})
