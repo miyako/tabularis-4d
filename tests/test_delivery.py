@@ -252,6 +252,23 @@ class DeliveryTests(unittest.TestCase):
                 self.package()
             resource.write_bytes(content)
 
+    def test_missing_or_empty_component_icon_fails(self):
+        for name in ("logo.svg", "logo.png"):
+            logo = self.component / "Resources" / name
+            original = logo.read_bytes()
+            for empty in (False, True):
+                if empty:
+                    logo.write_bytes(b"")
+                else:
+                    logo.unlink()
+                with self.subTest(name=name, empty=empty), self.assertRaisesRegex(ValueError, "component icon"):
+                    self.package()
+                logo.write_bytes(original)
+        with zipfile.ZipFile(self.package()) as archive:
+            names = archive.namelist()
+        self.assertTrue(any(name.endswith("/Resources/logo.svg") for name in names), names)
+        self.assertTrue(any(name.endswith("/Resources/logo.png") for name in names), names)
+
     def test_selected_runtime_notice_missing_or_empty_fails(self):
         notice = self.component / "Resources/licenses/Go-LICENSE.txt"
         original = notice.read_bytes()
