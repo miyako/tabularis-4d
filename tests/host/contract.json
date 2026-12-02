@@ -4,21 +4,21 @@
     "casesPath": "/cases",
     "cases": [
       {
-        "stdout": "{\"protocol\":1,\"version\":\"0.1.2\"}\n",
+        "stdout": "{\"protocol\":1,\"version\":\"0.1.3\"}\n",
         "stderr": "",
         "exitCode": 0,
         "value": {
           "protocol": 1,
-          "version": "0.1.2"
+          "version": "0.1.3"
         }
       },
       {
-        "stdout": "{\"protocol\":1,\"version\":\"0.1.2\",\"bridgeProtocol\":1,\"modes\":[\"plugin\",\"bridge\"]}\n",
+        "stdout": "{\"protocol\":1,\"version\":\"0.1.3\",\"bridgeProtocol\":1,\"modes\":[\"plugin\",\"bridge\"]}\n",
         "stderr": "",
         "exitCode": 0,
         "value": {
           "protocol": 1,
-          "version": "0.1.2",
+          "version": "0.1.3",
           "bridgeProtocol": 1,
           "modes": [
             "plugin",
