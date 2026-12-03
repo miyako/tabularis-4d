@@ -14,7 +14,8 @@ complementary ways, which the driver combines automatically:
 With both configured, SQL handles queries and the catalog, and the bridge
 handles inserts, updates, deletes, BLOB/picture downloads and Object fields.
 With only one, the driver uses what is available; with only the bridge, the
-SQL editor is limited to `SELECT * FROM table [ORDER BY column] [LIMIT n]`.
+SQL editor is limited to `SELECT * FROM table [WHERE …] [ORDER BY …] [LIMIT n]`
+(see [Bridge-only queries](#bridge-only-queries)).
 
 ```text
 Tabularis ──JSON-RPC (stdio)──► tabularis-4d ──4D SQL protocol (TCP 19812)──► 4D SQL server
@@ -155,12 +156,35 @@ in `On Startup`. 4D's SQL server applies 4D's users and SQL access rights.
 | Foreign keys | ✓ (relations declared as foreign keys) | ✓ (all 4D relations) |
 | Indexes | ✓ including composite | single-field only |
 | Views | ✓ (definition text unavailable) | – |
-| SQL editor | ✓ any 4D SQL | `SELECT * FROM t [ORDER BY c] [LIMIT n]` |
-| Browse, filter, sort, paginate | ✓ (server-side cursor) | browse, sort, paginate (no filter) |
+| SQL editor | ✓ any 4D SQL | `SELECT * FROM t [WHERE …] [ORDER BY …] [LIMIT n]` |
+| Browse, filter, sort, paginate | ✓ (server-side cursor) | ✓ (filters need 4D or 4D Server, not tool4d) |
 | Edit cells, insert, delete rows | ✓ (through the bridge when configured) | ✓ ORDA |
 | Object fields | shown as a placeholder | ✓ JSON |
 | Pictures, BLOBs | ✓ | ✓ |
 | Create/alter tables, routines, triggers, EXPLAIN | – | – |
+
+### Bridge-only queries
+
+Without the SQL server, the driver hands the bridge queries of the form
+`SELECT * FROM table [WHERE condition] [ORDER BY …] [LIMIT n]`, which covers
+Tabularis's table browsing, grid filters and sorting. Rows go through ORDA, so
+Object fields come back as JSON.
+
+- Without `WHERE` and with at most one sort column, the bridge uses ORDA alone
+  and works everywhere, including tool4d.
+- A `WHERE` condition (or a sort on several columns) is evaluated with
+  `QUERY BY SQL` by 4D's own SQL engine, so the SQL server need not run. It
+  works in 4D and 4D Server, not in tool4d, which reports that it needs one of
+  them. Errors are 4D's parser messages, with the position.
+- Outside `'strings'` and `[identifiers]`, a condition may not contain 4D
+  expression references (`:var`, `<<var>>`), ODBC escapes (`{fn …}`), `;` or
+  comments. It runs with the bridge's privileges, like every bridge request.
+- Anything else (column lists, joins, aggregates, `GROUP BY`) needs the SQL
+  server.
+
+In 4D 21.2, `x IN (SELECT col …)` returns only the first record (and `NOT IN`
+all but the first) when `col` has a Cluster B-tree index, through the SQL
+server and the bridge alike; use `= ANY (…)` or `EXISTS` instead.
 
 SQL written by Tabularis uses ANSI `"identifiers"`; 4D only accepts
 `[identifiers]`, so the driver rewrites double-quoted and back-quoted

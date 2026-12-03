@@ -81,6 +81,22 @@
 			],
 			"Summary": ""
 		},
+		"delete()": {
+			"Syntax": "**.delete**( *params* : Object )->result : Object",
+			"Params": [
+				[
+					"params",
+					"Object",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
 		"update()": {
 			"Syntax": "**.update**( *params* : Object )->result : Object",
 			"Params": [
@@ -108,6 +124,22 @@
 				[
 					"keys",
 					"Collection",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"filter()": {
+			"Syntax": "**.filter**( *params* : Object )->result : Object",
+			"Params": [
+				[
+					"params",
+					"Object",
+					"->"
+				],
+				[
+					"result",
+					"Object",
 					"<-"
 				]
 			],
@@ -163,22 +195,6 @@
 		},
 		"insert()": {
 			"Syntax": "**.insert**( *params* : Object )->result : Object",
-			"Params": [
-				[
-					"params",
-					"Object",
-					"->"
-				],
-				[
-					"result",
-					"Object",
-					"<-"
-				]
-			],
-			"Summary": ""
-		},
-		"delete()": {
-			"Syntax": "**.delete**( *params* : Object )->result : Object",
 			"Params": [
 				[
 					"params",

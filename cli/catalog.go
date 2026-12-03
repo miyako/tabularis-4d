@@ -410,7 +410,7 @@ func (s *session) executeQuery(q string, limit, page *int) (any, error) {
 			if bq, ok := parseBrowse(q); ok {
 				return s.bridgeBrowse(bq, pageNo, size)
 			}
-			return nil, fmt.Errorf("%v; the 4D bridge can only browse tables (SELECT * FROM t [ORDER BY c] [LIMIT n])", sqlErr)
+			return nil, fmt.Errorf("%v; without the SQL server the 4D bridge only runs SELECT * FROM t [WHERE ...] [ORDER BY ...] [LIMIT n]", sqlErr)
 		}
 		return nil, sqlErr
 	}
@@ -478,7 +478,14 @@ func (s *session) bridgeBrowse(bq *browseQuery, page, size int) (any, error) {
 		Rows    [][]any  `json:"rows"`
 		Total   int      `json:"total"`
 	}
-	if err := s.callBridge("select", map[string]any{"table": bq.Table, "order": bq.Order, "desc": bq.Desc, "offset": offset, "limit": limit}, &r); err != nil {
+	var err error
+	if bq.filtered() {
+		// The bridge evaluates the condition with QUERY BY SQL (4D, not tool4d).
+		err = s.callBridge("filter", map[string]any{"table": bq.Table, "where": bq.Where, "orderBy": bq.OrderBy, "offset": offset, "limit": limit}, &r)
+	} else {
+		err = s.callBridge("select", map[string]any{"table": bq.Table, "order": bq.Order, "desc": bq.Desc, "offset": offset, "limit": limit}, &r)
+	}
+	if err != nil {
 		return nil, err
 	}
 	total := r.Total
