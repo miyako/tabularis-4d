@@ -81,6 +81,26 @@ class EndToEnd(unittest.TestCase):
         snap = d.ok("get_schema_snapshot", schema=None)
         self.assertEqual(len(snap), 2)
 
+    def test_connection_reports_sql_errors(self):
+        dead_sql = {**CONN, "port": 1}
+        dead_bridge = {"bridge_url": "http://127.0.0.1:9", "bridge_token": "x" * 16}
+        # SQL down while the bridge answers: still a failure, naming the SQL error.
+        err = self.driver(**BRIDGE).call("test_connection", params=dead_sql)["error"]["message"]
+        self.assertIn("4D SQL server 127.0.0.1:1", err)
+        self.assertIn("the 4D bridge answers", err)
+        # Both down: both errors.
+        err = self.driver(**dead_bridge).call("test_connection", params=dead_sql)["error"]["message"]
+        self.assertIn("4D SQL server 127.0.0.1:1", err)
+        self.assertIn("4D bridge:", err)
+        # SQL up, plugin-wide bridge unreachable: the connection works.
+        self.assertEqual(self.driver(**dead_bridge).ok("test_connection"), {"success": True})
+        # Bridge only: the bridge decides, and a bad token is reported.
+        self.assertEqual(self.driver(use_sql_server=False, **BRIDGE).ok("test_connection", params=dead_sql),
+                         {"success": True})
+        err = self.driver(use_sql_server=False, bridge_url=BRIDGE["bridge_url"], bridge_token="wrong-token-0123456789"
+                          ).call("test_connection")["error"]["message"]
+        self.assertIn("4D bridge:", err)
+
     def test_sql_browse_paging(self):
         d = self.driver()
         r = d.ok("execute_query", query='SELECT * FROM "Customers" ORDER BY "ID"', limit=10, page=3, schema=None)

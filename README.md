@@ -97,6 +97,12 @@ verify modes.
 | 4D bridge token | The token passed to `Bridge.start()`. |
 | Use the 4D SQL server | Turn off to work through the bridge only. |
 
+**Test connection** checks the SQL server whenever *Use the 4D SQL server* is
+on, and fails with its error even if the bridge answers (the message says the
+bridge works). A bridge that is unreachable does not fail the test while SQL
+works, since the bridge settings are shared by all 4D connections; with the
+SQL server turned off, the bridge must answer.
+
 The bridge settings apply to every 4D connection in Tabularis: Tabularis offers
 per-connection custom fields only to plugins that ship a UI bundle, which this
 first version does not. They are stored in Tabularis's plugin settings file,
