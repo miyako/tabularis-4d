@@ -16,3 +16,4 @@ component/*/Resources/bin/
 .initialize-*/
 tests/*/Project/DerivedData/
 tests/*/Project/Sources/catalog_editor.json
+demo/*
