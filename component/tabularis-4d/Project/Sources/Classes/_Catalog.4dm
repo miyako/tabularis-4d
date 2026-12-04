@@ -23,6 +23,8 @@ Function dispatch($method : Text; $params : Object)->$reply : Object
 				$result:=This.indexes($params)
 			: ($method="select")
 				$result:=This.select($params)
+			: ($method="filter")
+				$result:=This.filter($params)
 			: ($method="insert")
 				$result:=This.insert($params)
 			: ($method="update")
@@ -46,7 +48,8 @@ Function _lastError()->$message : Text
 		return "Unknown 4D error"
 	End if
 	$message:=String($errors[0].message)
-	If ($errors[0].errCode#Null)
+	// 4D's own codes help diagnosis; the bridge's messages (T4DB) stand alone.
+	If (($errors[0].errCode#Null) && (String($errors[0].componentSignature)#"T4DB"))
 		$message+=" ("+String($errors[0].errCode)+")"
 	End if
 
@@ -195,13 +198,7 @@ Function indexes($params : Object)->$indexes : Collection
 Function select($params : Object)->$result : Object
 	var $dc : 4D.DataClass
 	var $es : 4D.EntitySelection
-	var $entity : 4D.Entity
-	var $fields : Collection
-	var $field : Object
-	var $row : Collection
-	var $offset; $limit : Integer
 	$dc:=This._dataClass(String($params.table))
-	$fields:=This._fields($dc.getInfo().tableNumber)
 	$es:=$dc.all()
 	If (String($params.order)#"")
 		If ($dc[$params.order]=Null)
@@ -209,6 +206,91 @@ Function select($params : Object)->$result : Object
 		End if
 		$es:=$es.orderBy($params.order+(Bool($params.desc) ? " desc" : " asc"))
 	End if
+	$result:=This._page($dc; $es; $params)
+
+// {table; where; orderBy; offset; limit} -> {columns; rows; total}
+// Runs SELECT * FROM table WHERE <where> [ORDER BY <orderBy>] with QUERY BY SQL
+// (4D's SQL engine; the SQL server need not run). Not available in tool4d.
+// QUERY BY SQL is not thread safe: this class runs in the cooperative worker
+// "Tabularis4D.bridge", one request at a time.
+Function filter($params : Object)->$result : Object
+	var $dc : 4D.DataClass
+	var $es : 4D.EntitySelection
+	var $t : Integer
+	var $where; $orderBy; $formula; $message : Text
+	var $errors : Collection
+	$dc:=This._dataClass(String($params.table))
+	$t:=$dc.getInfo().tableNumber
+	$where:=String($params.where)
+	$orderBy:=String($params.orderBy)
+	This._guardSQL("where"; $where)
+	This._guardSQL("orderBy"; $orderBy)
+	$formula:=($where="") ? "1 = 1" : $where
+	If ($orderBy#"")
+		$formula+=" ORDER BY "+$orderBy
+	End if
+	Try
+		QUERY BY SQL(Table($t)->; $formula)
+	Catch
+		$errors:=Last errors
+		If (($errors#Null) && ($errors.length>0) && (Num($errors[0].errCode)=33))
+			This._fail("Filtering through the 4D bridge needs 4D or 4D Server (QUERY BY SQL is not available in tool4d); use the 4D SQL server or browse without a WHERE clause")
+		End if
+		$message:=This._lastError()
+		This._fail("4D SQL: "+$message)
+	End try
+	// The entity selection is tied to the current selection until copied.
+	$es:=Create entity selection(Table($t)->).copy()
+	REDUCE SELECTION(Table($t)->; 0)
+	$result:=This._page($dc; $es; $params)
+
+// Refuses what a browse condition has no use for and could misuse: 4D
+// expression references (:var, <<var>>), ODBC escapes ({fn ...}), statement
+// separators and comments. Text inside 'strings' and [identifiers] is ignored.
+Function _guardSQL($name : Text; $sql : Text)
+	var $i; $length : Integer
+	var $c; $quote : Text
+	$length:=Length($sql)
+	$i:=1
+	While ($i<=$length)
+		$c:=$sql[[$i]]
+		Case of
+			: ($quote="'")
+				If ($c="'")
+					If (($i<$length) && ($sql[[$i+1]]="'"))
+						$i+=1
+					Else
+						$quote:=""
+					End if
+				End if
+			: ($quote="[")
+				If ($c="]")
+					$quote:=""
+				End if
+			: (($c="'") || ($c="["))
+				$quote:=$c
+			: (Position($c; ":;{}"; *)>0)
+				This._fail("Not allowed in a bridge "+$name+" clause: "+$c)
+			: (($c="<") && ($i<$length) && ($sql[[$i+1]]="<"))
+				This._fail("Not allowed in a bridge "+$name+" clause: <<")
+			: (($c="-") && ($i<$length) && ($sql[[$i+1]]="-"))
+				This._fail("Not allowed in a bridge "+$name+" clause: --")
+			: (($c="/") && ($i<$length) && ($sql[[$i+1]]="*"))
+				This._fail("Not allowed in a bridge "+$name+" clause: /*")
+		End case
+		$i+=1
+	End while
+	If ($quote#"")
+		This._fail("Unterminated "+(($quote="'") ? "string" : "identifier")+" in the bridge "+$name+" clause")
+	End if
+
+Function _page($dc : 4D.DataClass; $es : 4D.EntitySelection; $params : Object)->$result : Object
+	var $entity : 4D.Entity
+	var $fields : Collection
+	var $field : Object
+	var $row : Collection
+	var $offset; $limit : Integer
+	$fields:=This._fields($dc.getInfo().tableNumber)
 	$offset:=Num($params.offset)
 	$limit:=Num($params.limit)
 	$result:={columns: $fields.extract("name"); rows: []; total: $es.length}

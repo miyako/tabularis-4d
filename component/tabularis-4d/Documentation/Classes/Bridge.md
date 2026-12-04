@@ -68,6 +68,7 @@ token. `GET /v1/health` (authenticated) returns `{"ok": true, "protocol": 1}`.
 | `foreignKeys` | `{table}` | one entry per 4D relation starting from the table |
 | `indexes` | `{table}` | single-field indexes (`PRIMARY` for the primary key) |
 | `select` | `{table; order; desc; offset; limit}` | `{columns; rows; total}` |
+| `filter` | `{table; where; orderBy; offset; limit}` | `{columns; rows; total}`: `SELECT * FROM table WHERE where [ORDER BY orderBy]` through `QUERY BY SQL` (4D and 4D Server; not tool4d). `where` and `orderBy` may not contain `:`, `<<`, `{`, `;` or comments outside strings and identifiers. |
 | `insert` | `{table; data: {field: value}}` | `{affected: 1; primaryKey}` |
 | `update` | `{table; pkColumn; pkValue; column; value}` | `{affected}` |
 | `delete` | `{table; pkColumn; pkValue}` | `{affected}` |
@@ -78,7 +79,8 @@ pictures (as PNG) and BLOBs as `BLOB:<size>:<mime>:<base64>` (grid values over
 256 KB omit the data; fetch them with `blob`), Object fields as JSON.
 
 Requests run one at a time inside the `Tabularis4D.bridge` worker, with that
-process's privileges. Writes use `entity.save(dk auto merge)` and
+process's privileges. The worker is cooperative, which `filter` relies on:
+`QUERY BY SQL` is not thread safe. Writes use `entity.save(dk auto merge)` and
 `entity.drop()`, so entity class events and validation apply. Tables without a
 primary key are listed but cannot be browsed or edited through ORDA.
 

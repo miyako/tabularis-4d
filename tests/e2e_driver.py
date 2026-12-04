@@ -81,6 +81,26 @@ class EndToEnd(unittest.TestCase):
         snap = d.ok("get_schema_snapshot", schema=None)
         self.assertEqual(len(snap), 2)
 
+    def test_connection_reports_sql_errors(self):
+        dead_sql = {**CONN, "port": 1}
+        dead_bridge = {"bridge_url": "http://127.0.0.1:9", "bridge_token": "x" * 16}
+        # SQL down while the bridge answers: still a failure, naming the SQL error.
+        err = self.driver(**BRIDGE).call("test_connection", params=dead_sql)["error"]["message"]
+        self.assertIn("4D SQL server 127.0.0.1:1", err)
+        self.assertIn("the 4D bridge answers", err)
+        # Both down: both errors.
+        err = self.driver(**dead_bridge).call("test_connection", params=dead_sql)["error"]["message"]
+        self.assertIn("4D SQL server 127.0.0.1:1", err)
+        self.assertIn("4D bridge:", err)
+        # SQL up, plugin-wide bridge unreachable: the connection works.
+        self.assertEqual(self.driver(**dead_bridge).ok("test_connection"), {"success": True})
+        # Bridge only: the bridge decides, and a bad token is reported.
+        self.assertEqual(self.driver(use_sql_server=False, **BRIDGE).ok("test_connection", params=dead_sql),
+                         {"success": True})
+        err = self.driver(use_sql_server=False, bridge_url=BRIDGE["bridge_url"], bridge_token="wrong-token-0123456789"
+                          ).call("test_connection")["error"]["message"]
+        self.assertIn("4D bridge:", err)
+
     def test_sql_browse_paging(self):
         d = self.driver()
         r = d.ok("execute_query", query='SELECT * FROM "Customers" ORDER BY "ID"', limit=10, page=3, schema=None)
@@ -153,7 +173,52 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(len(r["rows"]), 5)
         self.assertTrue(r["pagination"]["has_more"])
         err = d.call("execute_query", query="SELECT COUNT(*) FROM Orders", limit=None, page=1)["error"]
-        self.assertIn("can only browse", err["message"])
+        self.assertIn("only runs SELECT * FROM t [WHERE ...]", err["message"])
+
+    def test_bridge_only_filters(self):
+        d = self.driver(use_sql_server=False, **BRIDGE)
+
+        def rows(query, limit=None, page=1):
+            return d.ok("execute_query", query=query, limit=limit, page=page, schema=None)
+
+        # A Tabularis grid filter, wrapped in limited_subset, with paging.
+        r = rows('SELECT * FROM (SELECT * FROM "Customers" WHERE "email" LIKE \'c1%\' ORDER BY "ID" DESC LIMIT 50) '
+                 'AS limited_subset', limit=3, page=1)
+        self.assertEqual([row[0] for row in r["rows"]], [19, 18, 17])
+        self.assertEqual(r["pagination"]["total_rows"], 11)  # c1, c10..c19
+        self.assertTrue(r["pagination"]["has_more"])
+        self.assertEqual([row[0] for row in rows('SELECT * FROM "Customers" WHERE "email" LIKE \'c1%\' '
+                                                 'ORDER BY "ID" DESC', limit=3, page=4)["rows"]], [10, 1])
+        # Object fields still come back as JSON through ORDA.
+        r = rows('SELECT * FROM "Customers" WHERE "ID" = 2')
+        self.assertEqual(r["rows"][0][6], {"rank": 2})
+        # Strings containing clause keywords, a subquery and a multi-column ORDER BY.
+        self.assertEqual(rows("SELECT * FROM Customers WHERE name = 'x ORDER BY y' LIMIT 5")["rows"], [])
+        # (4D 21.2's IN (subquery) is wrong when the subquery column has a Cluster B-tree index,
+        # as Orders.customerID does here; a scalar subquery is unaffected.)
+        r = rows('SELECT * FROM "Customers" WHERE "ID" = (SELECT MAX("customerID") FROM "Orders")')
+        self.assertEqual([row[0] for row in r["rows"]], [25])
+        r = rows('SELECT * FROM "Orders" ORDER BY "qty" DESC, "ID" ASC LIMIT 2')
+        self.assertEqual(len(r["rows"]), 2)
+        # Guardrails: 4D expression references, ODBC escapes, separators, comments.
+        for where, bad in ((":vSecret = 1", ":"), ("<<vSecret>> = 1", "<<"), ("{fn NOW()} IS NULL", "{")):
+            with self.subTest(where=where):
+                err = d.call("execute_query", query="SELECT * FROM Customers WHERE " + where,
+                             limit=None, page=1)["error"]["message"]
+                self.assertIn("Not allowed in a bridge where clause: " + bad, err)
+        # Comments and statement separators are refused by the driver before 4D sees them.
+        for where in ("ID = 1 /* x */", "ID = 1; DELETE FROM Customers"):
+            err = d.call("execute_query", query="SELECT * FROM Customers WHERE " + where,
+                         limit=None, page=1)["error"]["message"]
+            self.assertIn("only runs SELECT * FROM t [WHERE ...]", err)
+        # Quoted text may contain those characters.
+        self.assertEqual(rows("SELECT * FROM Customers WHERE name = 'a:b;{c}<<d>>--e'")["rows"], [])
+        # A malformed condition reports 4D's parser error.
+        err = d.call("execute_query", query="SELECT * FROM Customers WHERE ID <== 5", limit=None, page=1)["error"]
+        self.assertIn("4D SQL:", err["message"])
+        self.assertIn("1301", err["message"])
+        # Filtering never writes.
+        self.assertEqual(rows('SELECT * FROM "Customers" WHERE "ID" > 0')["rows"].__len__(), 25)
 
 
 if __name__ == "__main__":

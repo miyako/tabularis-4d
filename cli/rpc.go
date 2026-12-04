@@ -410,28 +410,37 @@ func (s *session) query(q string) (*sqlResult, error) {
 	return res, nil
 }
 
+// test is Tabularis's "Test connection". When the SQL server is enabled it
+// must work: the bridge cannot stand in for it there, since queries would
+// fail even though tables still list through the bridge. The bridge is
+// optional while SQL works, because its URL is a plugin-wide setting that
+// need not apply to every 4D connection; with SQL disabled it must work.
 func (s *session) test() (any, error) {
-	var errs []string
-	ok := false
+	bridgeInfo := func() error { return s.callBridge("info", map[string]any{}, nil) }
 	if s.sqlEnabled() {
 		if _, err := s.query("SELECT COUNT(*) FROM _USER_SCHEMAS"); err != nil {
-			errs = append(errs, err.Error())
-		} else {
-			ok = true
+			msg := err.Error()
+			var bridgeErr error
+			if s.bridge != nil {
+				bridgeErr = bridgeInfo()
+			}
+			switch {
+			case s.bridge == nil:
+			case bridgeErr == nil:
+				msg += " (the 4D bridge answers, but SQL queries need the SQL server; " +
+					"turn off \"Use the 4D SQL server\" to work through the bridge only)"
+			default:
+				msg += "; 4D bridge: " + bridgeErr.Error()
+			}
+			return nil, errors.New(msg)
 		}
+		return map[string]any{"success": true}, nil
 	}
-	if s.bridge != nil {
-		if err := s.callBridge("info", map[string]any{}, nil); err != nil {
-			errs = append(errs, err.Error())
-		} else {
-			ok = true
-		}
+	if s.bridge == nil {
+		return nil, errors.New("neither the 4D SQL server nor the 4D bridge is configured")
 	}
-	if !ok {
-		if len(errs) == 0 {
-			errs = append(errs, "neither the 4D SQL server nor the 4D bridge is configured")
-		}
-		return nil, errors.New(strings.Join(errs, "; "))
+	if err := bridgeInfo(); err != nil {
+		return nil, fmt.Errorf("4D bridge: %w", err)
 	}
 	return map[string]any{"success": true}, nil
 }
