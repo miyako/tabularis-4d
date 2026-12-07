@@ -31,6 +31,8 @@ creating the version tag and release. Keep CI plus two manual release-facing
 actions: **Bump version** (`bump-version.yml`) validates current version surfaces
 and commits only synchronized source metadata for patch/minor/major to the
 explicitly selected dispatch branch; no tags/builds/releases/workflow dispatch.
+A fourth nonpublishing workflow, **Icons** (`icons.yml`), regenerates and commits
+the derived SVG/Resources copies when `assets/logo.png` changes.
 `release_source.py bump` requires clean checkout at immutable dispatch SHA and
 selected branch remote HEAD exactly equal to it (fails if moved); it bumps
 max(current source, stable X.Y.Z/legacy v history), never reuses old candidates,

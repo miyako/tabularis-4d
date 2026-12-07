@@ -15,7 +15,7 @@ SECRETS = {
 }
 COMMANDS = {
     "workflow_contract.py": "python scripts/workflow_contract.py",
-    "generate_icons.py": "python scripts/generate_icons.py --check",
+    "generate_icons.py": "python scripts/generate_icons.py",
     "unittest discover": "python -m unittest discover -s tests -v",
     "ci_config.py matrix": "python scripts/ci_config.py matrix",
     "test_cli.py": "python -m unittest discover -s tests -p test_cli.py -v",
@@ -142,13 +142,14 @@ def validate(root=ROOT):
     configuration(root)
     folder = root / ".github/workflows"
     require(folder.is_dir() and not folder.is_symlink(), "missing workflow directory")
-    require({p.name for p in folder.iterdir()} == {"ci.yml", "bump-version.yml", "build.yml"},
-            "exactly ci.yml, bump-version.yml and build.yml are required")
+    require({p.name for p in folder.iterdir()} == {"ci.yml", "bump-version.yml", "build.yml", "icons.yml"},
+            "exactly ci.yml, bump-version.yml, build.yml and icons.yml are required")
     documents = {name: yaml_document(regular(root, ".github/workflows/" + name + ".yml"))
-                 for name in ("ci", "bump-version", "build")}
-    ci, bump, build = documents["ci"], documents["bump-version"], documents["build"]
+                 for name in ("ci", "bump-version", "build", "icons")}
+    ci, bump, build, icons = documents["ci"], documents["bump-version"], documents["build"], documents["icons"]
     require(ci.get("name") == "CI" and bump.get("name") == "Bump version"
-            and build.get("name") == "Build", "workflow names must be CI/Bump version/Build")
+            and build.get("name") == "Build" and icons.get("name") == "Icons",
+            "workflow names must be CI/Bump version/Build/Icons")
     ci_trigger = ci.get("on")
     require(isinstance(ci_trigger, dict), "CI triggers must be an object")
     reusable = ci_trigger.get("workflow_call")
@@ -165,6 +166,11 @@ def validate(root=ROOT):
             "source_sha": {"type": "string", "default": ""},
             "release_call": {"type": "boolean", "default": False}}},
     }, "CI triggers/reusable inputs must retain the canonical contract")
+    require(icons.get("on") == {"push": {"paths": ["assets/logo.png"]}},
+            "Icons must trigger only on assets/logo.png changes")
+    require(icons.get("concurrency") == {
+        "group": "icons-${{ github.ref }}", "cancel-in-progress": False},
+        "serialize icon regeneration per selected branch")
     for document in (bump, build):
         trigger = document.get("on")
         require(isinstance(trigger, dict) and set(trigger) == {"workflow_dispatch"},
@@ -187,6 +193,7 @@ def validate(root=ROOT):
         "bump-version": {"bump": None},
         "build": {"preflight": None, "native": "preflight", "compile": ["preflight", "native"],
                   "publish": ["preflight", "compile"]},
+        "icons": {"regenerate": None},
     }
     for name, document in documents.items():
         require(document.get("permissions") == {"contents": "read"}, "default contents permission must be read")
@@ -204,7 +211,7 @@ def validate(root=ROOT):
         for job_name, job in jobs.items():
             require(job.get("needs") == expected_jobs[name][job_name], "missing mandatory job dependency")
             permissions = ({"contents": "write"} if (name, job_name) in {
-                ("bump-version", "bump"), ("build", "publish")} else None)
+                ("bump-version", "bump"), ("build", "publish"), ("icons", "regenerate")} else None)
             require(job.get("permissions") == permissions, "unexpected job write permission")
             require(name == "ci" or "if" not in job, "release jobs cannot bypass acceptance")
             require("continue-on-error" not in job, "job failure bypass prohibited")
@@ -212,10 +219,10 @@ def validate(root=ROOT):
                 require("continue-on-error" not in step, "step failure bypass prohibited")
                 if step.get("uses") == "actions/checkout@v4":
                     expected_ref = ("${{ inputs.source_sha || github.sha }}" if name == "ci" else
-                                    "${{ github.sha }}" if job_name in {"bump", "preflight"}
+                                    "${{ github.sha }}" if job_name in {"bump", "preflight", "regenerate"}
                                     else "${{ needs.preflight.outputs.source_sha }}")
                     require(step.get("with", {}).get("ref") == expected_ref, "checkout must use canonical source SHA")
-                    if job_name in {"bump", "preflight", "publish"}:
+                    if job_name in {"bump", "preflight", "publish", "regenerate"}:
                         require(step["with"].get("fetch-depth") == 0, "release source requires full history")
     native = build["jobs"]["native"]
     require(native.get("uses") == "./.github/workflows/ci.yml"
@@ -310,8 +317,16 @@ def validate(root=ROOT):
             and publication["env"].get("RELEASE_TAG") == "${{ needs.preflight.outputs.release_tag }}"
             and publication["env"].get("APPLE_SIGNING") == "${{ needs.preflight.outputs.apple_signing }}",
             "publication environment must use the accepted SHA/tag/policy")
-    for needle in ("workflow_contract.py", "generate_icons.py", "unittest discover", "ci_config.py matrix"):
+    for needle in ("workflow_contract.py", "unittest discover", "ci_config.py matrix"):
         command(ci["jobs"]["configuration"], needle)
+    icons_job = icons["jobs"]["regenerate"]
+    command(icons_job, "generate_icons.py")
+    command(icons_job, "git push")
+    for step in icons_job["steps"]:
+        run = step.get("run", "")
+        require(not re.search(r"build_cli|accept_hosted|release_assets|sign_release|"
+                              r"\bgh\s+release\b|\bgh\s+workflow\b|\bgit\s+tag\b", run),
+                "Icons may only regenerate and commit the icon copies")
     native_job = ci["jobs"]["native"]
     require(native_job.get("runs-on") == "${{ matrix.runner }}"
             and native_job.get("strategy") == {
@@ -357,13 +372,13 @@ def validate(root=ROOT):
     policy = command(version, "sign_release.py")[1]
     require(policy.get("env") is None and policy.get("shell") is None,
             "signing policy comes only from release-policy.json")
-    for job in (ci["jobs"]["configuration"], version, bump_job):
+    for job in (ci["jobs"]["configuration"], version, bump_job, icons_job):
         install = command(job, "pip install -r tooling/requirements-workflow.txt")[0]
         require(install < command(job, "workflow_contract.py")[0],
                 "install pinned parser before contract validation")
     for helper in ("workflow_contract.py", "bump_release.py", "release_source.py", "ci_config.py", "build_cli.py",
                    "accept_hosted.py", "sign_release.py", "release_assets.py", "release_ref.py",
-                   "set-release-secrets.sh"):
+                   "generate_icons.py", "set-release-secrets.sh"):
         regular(root, "scripts/" + helper)
     if (root / "release-policy.json").exists():
         regular(root, "release-policy.json")

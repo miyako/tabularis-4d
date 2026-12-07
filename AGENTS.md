@@ -596,10 +596,10 @@ closed rather than bypassing protection.
 
 #### Enforced generated contract and bounded configuration
 
-The checked-in `ci.yml` (**CI**), `bump-version.yml` (**Bump version**) and
-`build.yml` (**Build**) are the three canonical workflows inherited by
-destination repositories. There is no additional workflow generator.
-Before initialization or local workflow tests:
+The checked-in `ci.yml` (**CI**), `bump-version.yml` (**Bump version**),
+`build.yml` (**Build**) and `icons.yml` (**Icons**) are the four canonical
+workflows inherited by destination repositories. There is no additional workflow
+generator. Before initialization or local workflow tests:
 
 ```sh
 python3 -m pip install -r tooling/requirements-workflow.txt
@@ -703,7 +703,9 @@ inspection path is unsigned; release signing follows `release-policy.json` as
 documented below.
 
 Keep exactly `.github/workflows/ci.yml` (**CI**), `bump-version.yml`
-(**Bump version**) and `build.yml` (**Build**). CI remains nonpublishing.
+(**Bump version**), `build.yml` (**Build**) and `icons.yml` (**Icons**). CI
+remains nonpublishing, and the Icons workflow only regenerates and commits the
+derived icon copies when `assets/logo.png` changes.
 **Actions → Bump version → Run workflow** accepts **mode** patch/minor/major,
 default patch. Explicitly select the branch to receive the source-only version
 commit; it is not restricted to main. `scripts/release_source.py bump` validates
