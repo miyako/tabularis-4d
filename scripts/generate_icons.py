@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""Validate the logo artwork in assets/ and copy it into the component's Resources folder."""
+"""Generate the 64x64 SVG icon from assets/logo.png and copy both into the component's Resources folder."""
 import argparse
 import base64
 import json
 from pathlib import Path
 import struct
 import sys
-import xml.etree.ElementTree as ET
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-NAMES = ("logo.png", "logo.svg")
-XLINK = "{http://www.w3.org/1999/xlink}href"
+# PNG-in-SVG: one 64x64 <image> whose data URI is the byte-identical logo.png.
+SVG_HEADER = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n'
+    '<svg xmlns="http://www.w3.org/2000/svg" height="64" viewport-fill-opacity="0" '
+    'width="64" xmlns:xlink="http://www.w3.org/1999/xlink">\n\n'
+    '  <image height="64" width="64" x="0" xlink:href="data:image/png;base64,')
+SVG_FOOTER = '" y="0"/>\n\n</svg>\n'
 
 
 def validate_png(png):
@@ -39,42 +43,28 @@ def validate_png(png):
         raise ValueError("logo.png must start with IHDR, contain IDAT and end with IEND")
 
 
-def validate_svg(svg, png):
-    """Require PNG-in-SVG: one 64x64 <image> whose data URI is byte-identical to logo.png."""
-    root = ET.fromstring(svg)
-    if root.tag != "{http://www.w3.org/2000/svg}svg":
-        raise ValueError("logo.svg is not an SVG document")
-    if root.attrib.get("width") != "64" or root.attrib.get("height") != "64":
-        raise ValueError("logo.svg must be 64x64")
-    images = [element for element in root if element.tag == "{http://www.w3.org/2000/svg}image"]
-    if len(images) != 1 or len(root) != 1:
-        raise ValueError("logo.svg must contain exactly one embedded image")
-    href = images[0].attrib.get(XLINK, images[0].attrib.get("href", ""))
-    prefix = "data:image/png;base64,"
-    if not href.startswith(prefix):
-        raise ValueError("logo.svg must embed a PNG data URI")
-    if base64.b64decode("".join(href[len(prefix):].split()), validate=True) != png:
-        raise ValueError("logo.svg must embed exactly assets/logo.png")
+def render_svg(png):
+    """Build the canonical 64x64 SVG whose single data URI is the byte-identical PNG."""
+    return (SVG_HEADER + base64.b64encode(png).decode("ascii") + SVG_FOOTER).encode("utf-8")
 
 
 def generate(root, check=False):
+    """Derive assets/logo.svg and copy logo.png/logo.svg into the component's Resources folder."""
     root = Path(root)
     config = json.loads((root / "template.json").read_text())
     source = root / "assets"
     directory = root / "component" / config["repository"] / "Resources"
     png = (source / "logo.png").read_bytes()
-    svg = (source / "logo.svg").read_bytes()
     validate_png(png)
-    validate_svg(svg, png)
-    for name, content in zip(NAMES, (png, svg)):
-        path = directory / name
+    svg = render_svg(png)
+    for path, content in ((source / "logo.svg", svg), (directory / "logo.png", png), (directory / "logo.svg", svg)):
         if path.is_symlink():
             raise ValueError("icon destination must not be a symlink: " + str(path))
         if check:
             if not path.is_file() or path.read_bytes() != content:
-                raise ValueError("icon is missing or stale: " + str(path))
+                raise ValueError("generated icon is missing or stale: " + str(path))
         else:
-            directory.mkdir(parents=True, exist_ok=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)
     return directory
 
@@ -82,11 +72,12 @@ def generate(root, check=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
-    parser.add_argument("--check", action="store_true", help="verify Resources match assets without writing")
+    parser.add_argument("--check", action="store_true",
+                        help="verify the generated SVG/Resources match assets/logo.png without writing")
     args = parser.parse_args()
     try:
         generate(args.root, args.check)
-    except (ValueError, OSError, ET.ParseError) as error:
+    except (ValueError, OSError) as error:
         print(error, file=sys.stderr)
         return 1
     return 0

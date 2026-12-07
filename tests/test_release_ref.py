@@ -122,7 +122,7 @@ class ReleaseRefTests(unittest.TestCase):
         release = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
         bump = (ROOT / ".github/workflows/bump-version.yml").read_text(encoding="utf-8")
         self.assertEqual(sorted(path.name for path in (ROOT / ".github/workflows").iterdir()),
-                         ["build.yml", "bump-version.yml", "ci.yml"])
+                         ["build.yml", "bump-version.yml", "ci.yml", "icons.yml"])
         self.assertTrue(ci.startswith("name: CI\n"))
         self.assertTrue(release.startswith("name: Build\n"))
         self.assertTrue(bump.startswith("name: Bump version\n"))

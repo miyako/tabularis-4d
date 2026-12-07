@@ -32,8 +32,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Check generated reference icons
-        run: python scripts/generate_icons.py --check
       - name: Install pinned workflow validator dependency
         run: python -m pip install -r tooling/requirements-workflow.txt
       - name: Validate canonical workflow contract
