@@ -869,13 +869,14 @@ cross-build or optional skipped workflow as passed.
 
 ## 8. Icons, licensing and optional signing
 
-The logo artwork lives in `assets/logo.png` and `assets/logo.svg`; replace both
-together. `logo.png` is a real 1024x1024 8-bit RGBA PNG (ancillary chunks such as
-`sRGB`/`eXIf` are allowed) and `logo.svg` is a 64x64 SVG with one `<image>` whose
-data URI is the byte-identical PNG: **PNG-in-SVG**, not the reverse. Never rename
-SVG to PNG. `scripts/generate_icons.py` validates both and copies them into the
-component's `Resources/`; `ci_config.py assemble` runs the same copy during the
-build, and `--check` fails CI when the committed Resources copies are stale.
+The logo artwork source is `assets/logo.png`: a real 1024x1024 8-bit RGBA PNG
+(ancillary chunks such as `sRGB`/`eXIf` are allowed). `assets/logo.svg` is
+derived from it — a 64x64 SVG with one `<image>` whose data URI is the
+byte-identical PNG: **PNG-in-SVG**, not the reverse. Never rename SVG to PNG.
+Update only `logo.png` and push: the **Icons** workflow (`icons.yml`) derives
+`logo.svg` and the component `Resources/` copies from it and commits them back,
+and `ci_config.py assemble` derives the same copies at build time, so an icon
+update never fails CI while the committed derived copies are momentarily stale.
 
 The scaffold is MIT; retain its copyright/license. Review all bundled tools,
 static libraries and language runtimes separately and include required notices
