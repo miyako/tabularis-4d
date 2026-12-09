@@ -85,6 +85,22 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "names"):
             workflow_contract.validate(self.root)
 
+    def test_icons_workflow_only_regenerates_and_commits(self):
+        path = self.root / ".github/workflows/icons.yml"
+        original = path.read_text()
+        for action in (
+            lambda d: d["on"].update(push={"branches": ["main"]}),
+            lambda d: d["on"]["push"].update(paths=["assets/logo.png", "assets/other.png"]),
+            lambda d: d["jobs"]["regenerate"].update(permissions={"contents": "read"}),
+            lambda d: d["jobs"]["regenerate"]["steps"].append({"run": "python scripts/build_cli.py"}),
+            lambda d: d["jobs"]["regenerate"]["steps"].append({"run": "gh release create 1.0.0"}),
+        ):
+            with self.subTest(action=action):
+                self.mutate("icons", action)
+                with self.assertRaises(ValueError):
+                    workflow_contract.validate(self.root)
+                path.write_text(original)
+
     def test_duplicate_yaml_and_configuration_keys_are_rejected(self):
         path = self.root / ".github/workflows/ci.yml"
         text = path.read_text()

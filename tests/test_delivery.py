@@ -23,6 +23,7 @@ import ci_config
 import package_component
 from compile_component import input_digest, output_digest
 from build_provenance import record
+from generate_icons import render_svg
 
 
 def synthetic_universal():
@@ -171,8 +172,9 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(destination, self.mac.parent.parent)
         self.assertEqual(self.mac.stat().st_mode & 0o777, 0o755)
         self.assertEqual(self.windows.read_bytes(), inputs[2].read_bytes())
-        for name in ("logo.png", "logo.svg"):
-            self.assertEqual((destination.parent / name).read_bytes(), (ROOT / "assets" / name).read_bytes())
+        self.assertEqual((destination.parent / "logo.png").read_bytes(), (ROOT / "assets" / "logo.png").read_bytes())
+        self.assertEqual((destination.parent / "logo.svg").read_bytes(),
+                         render_svg((ROOT / "assets" / "logo.png").read_bytes()))
 
     def test_all_languages_preserve_repository_release_asset_identity(self):
         for language in ("go", "rust", "cpp"):

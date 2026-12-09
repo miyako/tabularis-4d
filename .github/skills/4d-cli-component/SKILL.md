@@ -81,7 +81,10 @@ or packaging; do not turn an SDK requirement into a component resource.
    the ZIP from the final mounted DMG and reruns exact final ZIP compiled-host
    acceptance. Missing credentials or signing errors never downgrade to unsigned.
    Keep CI nonpublishing plus two manual release-facing actions: **Bump version**
-   in `bump-version.yml` and **Build** in `build.yml`. Bump version accepts
+   in `bump-version.yml` and **Build** in `build.yml`. A fourth workflow,
+   **Icons** (`icons.yml`), is nonpublishing: a push that changes
+   `assets/logo.png` regenerates the derived SVG/Resources copies and commits
+   them back. Bump version accepts
    patch/minor/major (default patch). `release_source.py bump` validates immutable
    dispatch SHA, clean checkout, current version surfaces and selected branch
    remote HEAD exactly equal to dispatch SHA (fails if moved). It increments the
