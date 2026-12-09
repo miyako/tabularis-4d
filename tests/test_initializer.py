@@ -2,17 +2,20 @@ import importlib.util
 import json
 from pathlib import Path
 import shutil
+import struct
 import sys
 import tempfile
 import unittest
 import uuid
 import xml.etree.ElementTree as ET
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 spec = importlib.util.spec_from_file_location("initialize", ROOT / "scripts" / "initialize.py")
 initializer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(initializer)
+import generate_icons
 
 
 class InitializerTests(unittest.TestCase):
@@ -163,30 +166,20 @@ class InitializerTests(unittest.TestCase):
 
 
 class IconTests(unittest.TestCase):
-    def validate_png_artwork(self, path):
-        import struct
-        import zlib
-        png = path.read_bytes()
-        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
-        self.assertEqual(struct.unpack(">IIBBBBB", png[16:29]), (1024, 1024, 8, 6, 0, 0, 0))
-        position = 8
-        compressed = b""
-        kinds = []
-        while position < len(png):
-            length = struct.unpack(">I", png[position:position + 4])[0]
-            kind = png[position + 4:position + 8]
-            payload = png[position + 8:position + 8 + length]
-            checksum = struct.unpack(">I", png[position + 8 + length:position + 12 + length])[0]
-            self.assertEqual(checksum, zlib.crc32(kind + payload) & 0xffffffff)
-            kinds.append(kind)
-            if kind == b"IDAT":
-                compressed += payload
-            position += length + 12
-        # Critical chunks only IHDR/IDAT/IEND; ancillary metadata such as sRGB or eXIf is allowed.
-        self.assertEqual(kinds[0], b"IHDR")
-        self.assertEqual(kinds[-1], b"IEND")
-        self.assertEqual({kind for kind in kinds if kind[:1].isupper()}, {b"IHDR", b"IDAT", b"IEND"})
-        self.assertEqual(len(zlib.decompress(compressed)), 1024 * (1 + 1024 * 4))
+    def chunk(self, kind, payload):
+        return (struct.pack(">I", len(payload)) + kind + payload
+                + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF))
+
+    def make_png(self, width=1, height=1, color_type=2):
+        channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color_type]
+        ihdr = struct.pack(">IIBBBBB", width, height, 8, color_type, 0, 0, 0)
+        chunks = [self.chunk(b"IHDR", ihdr)]
+        if color_type == 3:
+            chunks.append(self.chunk(b"PLTE", b"\x00\x00\x00"))
+        scanline = b"\x00" + b"\x00" * (width * channels)
+        chunks.extend((self.chunk(b"IDAT", zlib.compress(scanline * height)),
+                       self.chunk(b"IEND", b"")))
+        return b"\x89PNG\r\n\x1a\n" + b"".join(chunks)
 
     def svg_embedded_png(self, path):
         import base64
@@ -195,11 +188,22 @@ class IconTests(unittest.TestCase):
         self.assertTrue(href.startswith("data:image/png;base64,"))
         return base64.b64decode("".join(href.split(",", 1)[1].split()), validate=True)
 
-    def test_png_is_real_rgba_and_exact_svg_payload(self):
+    def test_png_validator_accepts_varied_square_pngs(self):
+        for color_type in (0, 2, 3, 4, 6):
+            with self.subTest(color_type=color_type):
+                generate_icons.validate_png(self.make_png(color_type=color_type))
+        with self.assertRaisesRegex(ValueError, "square"):
+            generate_icons.validate_png(self.make_png(width=2, height=1))
+        with self.assertRaisesRegex(ValueError, "not a PNG"):
+            generate_icons.validate_png(b"not a PNG")
+
+    def test_png_is_valid_and_exact_svg_payload(self):
         name = json.loads((ROOT / "template.json").read_text())["repository"]
         resources = ROOT / "component" / name / "Resources"
-        self.validate_png_artwork(ROOT / "assets" / "logo.png")
-        self.validate_png_artwork(resources / "logo.png")
-        self.assertEqual(self.svg_embedded_png(resources / "logo.svg"),
-                         (resources / "logo.png").read_bytes())
-        self.svg_embedded_png(ROOT / "assets" / "logo.svg")
+        source = (ROOT / "assets" / "logo.png").read_bytes()
+        generate_icons.validate_png(source)
+        expected_svg = generate_icons.render_svg(source)
+        self.assertEqual((resources / "logo.png").read_bytes(), source)
+        self.assertEqual((ROOT / "assets" / "logo.svg").read_bytes(), expected_svg)
+        self.assertEqual((resources / "logo.svg").read_bytes(), expected_svg)
+        self.assertEqual(self.svg_embedded_png(resources / "logo.svg"), source)
