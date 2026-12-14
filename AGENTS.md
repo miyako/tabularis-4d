@@ -936,7 +936,7 @@ binds all final asset hashes, refusing changes during host testing. Stable
 outputs are `dist/<repository>.zip`, `.dmg`, `-signing.json` and
 `.acceptance.json`; the latter contains distinct source/compiler/unsigned-host/
 signing/final-host evidence. Signing timestamps and notarization are not
-bit-for-bit reproducibility promises. Windows Authenticode is not implemented.
+bit-for-bit reproducibility promises.
 Never claim a template fixture was Apple-signed using another destination's
 credentials or that a successful CLI/notary check proves native Intel/Windows
 4D loading or Dependency manager installation.
@@ -948,6 +948,40 @@ Its [public proof](https://github.com/miyako/UuidTest/releases/download/v0.1.0/U
 keeps `hostValidation:"required-after-signing"`; the separate final host report
 fulfills that requirement. Do not rewrite the helper's proof to pretend it ran
 the caller's host stage.
+
+### Central Windows Authenticode signing
+
+The Windows x64 CLI is Authenticode-signed by the central
+`miyako/4d-windows-signing` service: its reusable workflow
+`sign-windows.yml` is pinned at
+`64b109de5473650452815bffe045dc2006abfaf4` and callers authenticate with the
+workflow OIDC token (`id-token: write`), never secrets. The service enforces a
+per-caller entry in `policy/signing-policy.json` on its `main` branch; adding
+`miyako/tabularis-4d` there is a user-owned PR. **Build is fail-closed and
+unconditional**: its `stage-windows` job uploads the exact unsigned
+`build/windows-x64/<cli>.exe` as `windows-unsigned-<run_id>-<run_attempt>`, the
+`sign-windows` job signs it through the pinned service, and `compile` downloads
+the returned `windows-signed-<run_id>-<run_attempt>` artifact, runs
+`python scripts/verify_signed_windows_artifact.py build/windows-signed`, then
+`python scripts/ci_config.py stage-signed-windows --directory build/windows-signed`
+before any acceptance. Releases stay blocked until enrollment and the canary
+pass.
+
+Staging never rewrites provenance: the unsigned executable and its
+`build-manifest.json` remain untouched. The verified signed pair is staged
+beside them as `<cli>.exe.signed` and `<cli>.exe.signing-evidence.json`
+(byte-identical central `evidence.json`). Assembly and plugin packaging use the
+effective binary — signed only when a complete, re-verified staged pair exists;
+a partial pair fails closed. Plugin evidence gains a `windows_signing` binding
+(`original_sha256`/`signed_sha256`/`evidence_sha256`/`central_workflow_ref`),
+the acceptance report records a `windows_signing` step (`not_run` when no pair
+was staged), and `release_assets.py` cross-checks both. The component's
+`Resources/bin/Windows/` carries the signed executable plus the evidence file;
+the plugin ZIP entry list is unchanged. The nonpublishing **Actions → Windows
+signing** canary (`windows-signing.yml`, manual dispatch on `main` only)
+builds/tests the unsigned Windows CLI, signs it through the same pinned service
+and verifies the evidence against this run — it is the enrollment preflight and
+must pass before a signed Build.
 
 For approved signed releases, register private values in the **destination**
 repository under **Settings → Secrets and variables → Actions → Secrets → New

@@ -20,7 +20,7 @@ class WorkflowTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         for directory in (".github/workflows", "scripts", "tooling"):
             shutil.copytree(ROOT / directory, self.root / directory)
-        for name in ("workflow-contract.json", "release-policy.json"):
+        for name in ("workflow-contract.json", "release-policy.json", "template.json"):
             shutil.copy2(ROOT / name, self.root / name)
 
     def document(self, name):

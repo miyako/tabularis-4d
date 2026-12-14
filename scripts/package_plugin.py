@@ -21,6 +21,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import sys
 import zipfile
 
@@ -84,25 +85,40 @@ def package(root=ROOT, out=None):
     names = _names(cli)
     out.mkdir(parents=True, exist_ok=True)
     assets = []
+    windows_signing_summary = None
     for platform, target in PLATFORMS:
         executable = cli + (".exe" if target.startswith("windows") else "")
         binary = root / "build" / target / executable
         if not binary.is_file() or binary.is_symlink():
             raise ValueError(f"missing native build {binary.relative_to(root)}; build or download all three targets")
         build = verify_build(root, target, binary)
+        effective = binary
+        binary_sha256 = build["binary_sha256"]
+        if target == "windows-x64":
+            # The plugin ZIP ships the centrally Authenticode-signed Windows
+            # executable when a complete verified staged pair exists; the
+            # unsigned build manifest stays the provenance record.
+            import windows_signing
+            signed = windows_signing.accepted(root, cli)
+            effective = signed["binary"]
+            binary_sha256 = signed["binary_sha256"]
+            if signed["signed"]:
+                windows_signing_summary = windows_signing.signed_summary(signed)
         data = build_zip([
             _entry(".tabularium", manifest_bytes, 0o644),
-            _entry(executable, binary.read_bytes(), 0o755),
+            _entry(executable, effective.read_bytes(), 0o755),
             _entry("LICENSE", license_bytes, 0o644),
             _entry("licenses/Go-LICENSE.txt", go_license, 0o644),
         ])
         path = out / names[platform]
         path.write_bytes(data)
         assets.append({"path": path.name, "platform": platform, "target": target, "bytes": len(data),
-                       "sha256": sha256(data), "binary_sha256": build["binary_sha256"]})
+                       "sha256": sha256(data), "binary_sha256": binary_sha256})
     (out / STANDALONE).write_bytes(manifest_bytes)
     evidence = {"schema": 1, "id": manifest.get("id"), "version": manifest["version"], "commit": commit(root),
                 "manifest_sha256": sha256(manifest_bytes), "assets": assets}
+    if windows_signing_summary is not None:
+        evidence["windows_signing"] = windows_signing_summary
     (out / f"{cli}-plugin.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
     return evidence
 
@@ -137,7 +153,20 @@ def verify(root, out, revision, binaries):
         if len(data) != asset.get("bytes") or sha256(data) != asset.get("sha256"):
             raise ValueError("Tabularis plugin asset differs from its evidence: " + path.name)
         if binaries.get(target) != asset.get("binary_sha256"):
-            raise ValueError("Tabularis plugin binary was not the accepted native build: " + target)
+            # Only the Windows asset may bind a centrally signed executable;
+            # the summary must then re-bind the unsigned accepted build.
+            summary = evidence.get("windows_signing") if target == "windows-x64" else None
+            from verify_signed_windows_artifact import CENTRAL_WORKFLOW
+            if not isinstance(summary, dict) or set(summary) != {
+                    "original_sha256", "signed_sha256", "evidence_sha256",
+                    "central_workflow_ref"}:
+                raise ValueError("Tabularis plugin binary was not the accepted native build: " + target)
+            if (summary["signed_sha256"] != asset.get("binary_sha256")
+                    or summary["original_sha256"] != binaries.get(target)
+                    or summary["original_sha256"] == summary["signed_sha256"]
+                    or not re.fullmatch(r"[0-9a-f]{64}", str(summary["evidence_sha256"]))
+                    or summary["central_workflow_ref"] != CENTRAL_WORKFLOW):
+                raise ValueError("Tabularis plugin Windows signing summary is not a verified binding")
         executable = cli + (".exe" if target.startswith("windows") else "")
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             names_in = sorted(archive.namelist())

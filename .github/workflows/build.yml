@@ -54,8 +54,42 @@ jobs:
       source_sha: ${{ needs.preflight.outputs.source_sha }}
       release_call: true
 
+  stage-windows:
+    name: Stage the unsigned Windows executable for central signing
+    needs: native
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+      artifact-digest: ${{ steps.unsigned.outputs.artifact-digest }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-windows-x64
+          path: build/windows-x64
+      - name: Upload the exact unsigned Windows executable
+        id: unsigned
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/windows-x64/tabularis-4d.exe
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  sign-windows:
+    name: Sign through the central service
+    needs: stage-windows
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@64b109de5473650452815bffe045dc2006abfaf4
+    with:
+      unsigned-artifact-id: ${{ needs.stage-windows.outputs.artifact-id }}
+      unsigned-artifact-digest: ${{ needs.stage-windows.outputs.artifact-digest }}
+
   compile:
-    needs: [preflight, native]
+    needs: [preflight, native, sign-windows]
     runs-on: macos-15
     env:
       FOURD_ENABLED: ${{ vars.FOURD_ENABLED }}
@@ -83,6 +117,18 @@ jobs:
         with:
           name: cli-windows-x64
           path: build/windows-x64
+      - name: Download the centrally signed Windows executable
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.6.0
+        with:
+          artifact-ids: ${{ needs.sign-windows.outputs.signed-artifact-id }}
+          path: build/windows-signed
+          merge-multiple: true
+      - name: Verify the central signing artifact against this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/verify_signed_windows_artifact.py build/windows-signed
+      - name: Stage the signed Windows executable beside its unsigned build
+        run: python scripts/ci_config.py stage-signed-windows --directory build/windows-signed
       - name: Download SHA-256-verified tool4D
         run: python scripts/ci_config.py download-tool4d
       - name: Build and accept unsigned component without Apple secrets

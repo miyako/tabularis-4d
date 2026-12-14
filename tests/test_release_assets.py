@@ -35,6 +35,7 @@ class ReleaseAssetsTests(unittest.TestCase):
                 "source_host": {"status": "passed", "details": test_host_runner.valid_status(False)},
                 "compiled_host": {"status": "passed", "details": test_host_runner.valid_status(True)},
                 "signing": {"status": "not_run"},
+                "windows_signing": {"status": "not_run"},
             },
             "assets": [{"path": "dist/" + archive.name, "sha256": release_assets.sha256(archive),
                         "bytes": archive.stat().st_size}],

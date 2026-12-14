@@ -140,6 +140,19 @@ def verify_assets(root, repository, tag, revision, apple_signing=False):
     # plugin ZIPs packaged from the same accepted native builds.
     plugin = (package_plugin.verify(root, evidence.parent, revision, binaries)
               if (root / package_plugin.MANIFEST).is_file() else [])
+    # The centrally Authenticode-signed Windows executable must be bound
+    # consistently by the acceptance report and the plugin evidence.
+    windows_step = steps.get("windows_signing")
+    windows_summary = None
+    plugin_evidence = evidence.parent / (config["cli"] + "-plugin.json")
+    if plugin_evidence.is_file() and not plugin_evidence.is_symlink():
+        windows_summary = _read_json(plugin_evidence).get("windows_signing")
+    if windows_summary is not None:
+        if (not isinstance(windows_step, dict) or windows_step.get("status") != "passed"
+                or windows_step.get("details") != windows_summary):
+            raise ValueError("acceptance report and plugin evidence disagree about Windows signing")
+    elif not isinstance(windows_step, dict) or windows_step.get("status") != "not_run":
+        raise ValueError("unsigned Windows publication must not conceal signing evidence")
     if {path.name for path in evidence.parent.iterdir()} != {
             path.name for path in (*paths, *plugin, evidence)}:
         raise ValueError("release artifact directory contains unvalidated assets")
@@ -152,6 +165,9 @@ def publish(root, repository, tag, revision, apple_signing=False, *, create_tag=
         create_release_tag(root, repository, tag, revision)
     else:
         verify_tag(root, tag, revision)
+    report = _read_json(Path(root) / "dist" / (repository.split("/")[-1] + ".acceptance.json"))
+    windows_signed = (isinstance(report.get("steps"), dict)
+                      and report["steps"].get("windows_signing", {}).get("status") == "passed")
     notes = (
         "Compiled component with universal macOS and x64 Windows CLI resources. "
         "Class/method source is excluded; the exact final ZIP passed compiled-host acceptance. "
@@ -162,6 +178,8 @@ def publish(root, repository, tag, revision, apple_signing=False, *, create_tag=
         + ("The *-plugin-<platform>.zip assets are the Tabularis driver for macOS (arm64, x64) and Windows (x64), "
            "packaged from the same accepted native builds; default.tabularium is its manifest. "
            if any(path.name == package_plugin.STANDALONE for path in assets) else "")
+        + ("The Windows CLI executable is Authenticode signed by the pinned central signing service. "
+           if windows_signed else "")
         + "Native Intel/Windows 4D and installed-release download checks remain separate observations.")
     subprocess.run(["gh", "release", "create", tag, *(str(path) for path in assets),
                     "--repo", repository, "--verify-tag", "--title", tag, "--notes", notes],

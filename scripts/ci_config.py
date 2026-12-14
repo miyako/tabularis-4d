@@ -112,8 +112,11 @@ def assemble(root=ROOT):
     for arch in ("x86_64", "arm64"):
         subprocess.run(["lipo", str(mac), "-verify_arch", arch], check=True)
     mac.chmod(0o755)
-    shutil.copyfile(inputs[2], windows)
-    windows.chmod(0o755)
+    # The effective Windows executable is the centrally Authenticode-signed
+    # build when a complete verified staged pair exists (release path);
+    # otherwise the unsigned native build is copied unchanged.
+    import windows_signing
+    windows_signing.stage_windows_assembly(root, destination, config)
     from generate_icons import generate as copy_icons
     copy_icons(root)  # logo.png/logo.svg from assets/ into the same Resources folder
     return destination
@@ -317,8 +320,11 @@ def extract_zip(archive, tools):
                 path.chmod((member.external_attr >> 16) & 0o777 or 0o644)
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("matrix", "validate", "assemble", "download-tool4d"))
+    parser.add_argument("command", choices=("matrix", "validate", "assemble",
+                                            "stage-signed-windows", "download-tool4d"))
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--directory", type=Path,
+                        help="downloaded central signing artifact directory for stage-signed-windows")
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--tag", help="prefix-free SemVer release tag; defaults to GITHUB_REF_NAME")
     parser.add_argument("--url", help="optional official URL override, paired with --sha256")
@@ -328,6 +334,14 @@ def main():
         if args.command == "download-tool4d":
             require_tool4d_host()
             print(download_tool4d(args.root, url=args.url, digest=args.sha256))
+            return
+        if args.command == "stage-signed-windows":
+            if not args.directory:
+                raise ValueError("--directory is required for stage-signed-windows")
+            if not os.environ.get("GITHUB_REPOSITORY"):
+                raise ValueError("GITHUB_REPOSITORY is required for signed staging")
+            import windows_signing
+            print(json.dumps(windows_signing.stage_command(args.root, args.directory), indent=2))
             return
         if args.release and not os.environ.get("GITHUB_REPOSITORY"):
             raise ValueError("GITHUB_REPOSITORY is required for release validation")

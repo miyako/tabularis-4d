@@ -266,6 +266,46 @@ credentials remain [user-owned](AGENTS.md#user-owned-credential-setup-and-reuse)
 only the user runs `scripts/set-release-secrets.sh`; setup does not authorize
 publication. See [AGENTS.md](AGENTS.md) for the full packaging/release playbook.
 
+## Windows code signing
+
+The Windows x64 CLI is Authenticode-signed by the central
+[`miyako/4d-windows-signing`](https://github.com/miyako/4d-windows-signing)
+service, following the pattern proven in
+[`miyako/shadow`](https://github.com/miyako/shadow). No secrets live in this
+repository: the signing jobs authenticate with GitHub's workflow OIDC token
+(`id-token: write`), and the service allows only callers registered in its
+`policy/signing-policy.json` on `main`.
+
+Prerequisite (user-owned): merge a policy entry for
+`miyako/tabularis-4d` (repository id `1478512806`, owner id `1725068`) allowing
+the primary caller
+`miyako/tabularis-4d/.github/workflows/windows-signing.yml@refs/heads/main` with
+additional caller
+`miyako/tabularis-4d/.github/workflows/build.yml@refs/heads/main`, pinned to
+`ref:refs/heads/main`, event `workflow_dispatch`, file `tabularis-4d.exe`.
+
+**Actions → Windows signing** (`windows-signing.yml`, manual dispatch on
+`main`) is the canary: it builds and runs the Windows CLI on a real
+`windows-2022` runner, signs it through the pinned central service
+(`sign-windows.yml@64b109d`), and verifies the returned evidence — publisher
+`CN=株式会社フォーディー・ジャパン`, timestamped signature and pinned
+certificate roots — before anything else trusts the service.
+
+**Build** is fail-closed and unconditional: `stage-windows` uploads the exact
+unsigned `build/windows-x64/tabularis-4d.exe`, `sign-windows` signs it via the
+central service, and `compile` downloads the signed artifact, re-verifies the
+evidence with `scripts/verify_signed_windows_artifact.py`, and stages it with
+`python scripts/ci_config.py stage-signed-windows --directory build/windows-signed`.
+The unsigned executable and its `build-manifest.json` are never rewritten; the
+signed pair is staged beside them (`tabularis-4d.exe.signed` +
+`tabularis-4d.exe.signing-evidence.json`). Plugin packaging uses the effective
+binary — signed only when a complete, re-verified staged pair exists; a partial
+pair fails closed. The plugin evidence records a `windows_signing` binding, the
+acceptance report records a `windows_signing` step, and `release_assets.py`
+cross-checks both, so releases stay blocked until enrollment and the canary
+have passed. See
+[AGENTS.md — Central Windows Authenticode signing](AGENTS.md#central-windows-authenticode-signing).
+
 ## License
 
 MIT. The bundled Go runtime notice is in `component/tabularis-4d/Resources/licenses/`.

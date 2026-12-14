@@ -28,7 +28,7 @@ def accept(root, repository, tool4d, tag=None, require_apple_signing=False):
         "started_at": datetime.now(timezone.utc).isoformat(),
         "result": "failed", "finished": False, "release_ready": False,
         "steps": {name: {"status": "not_run", "reason": "not exercised"} for name in (
-            *("cli_test_" + target for target in TARGETS), "assembly", "source_host",
+            *("cli_test_" + target for target in TARGETS), "assembly", "windows_signing", "source_host",
             "compile", "package", "unsigned_compiled_host", "compiled_host", "native_intel_4d", "windows_4d",
             "signing", "signing_proof", "release_download")},
     }
@@ -65,6 +65,16 @@ def accept(root, repository, tool4d, tag=None, require_apple_signing=False):
                 raise ValueError("hosted acceptance requires native CLI execution: " + target)
             report["steps"]["cli_test_" + target] = {"status": "passed", "details": manifest}
         step("assembly", lambda: assemble(root))
+        # Report the centrally Authenticode-signed Windows executable when the
+        # release pipeline staged one; an unsigned run stays not_run.
+        import windows_signing
+        summary = windows_signing.signed_summary(windows_signing.accepted(root, config["cli"]))
+        if summary is None:
+            report["steps"]["windows_signing"] = {
+                "status": "not_run", "reason": "no staged signed Windows executable"}
+        else:
+            report["steps"]["windows_signing"] = {"status": "passed", "details": summary}
+        save()
         source = step("source_host", lambda: test_4d(root, tool))
         (output.parent / "source-host-status.json").write_text(json.dumps(source, indent=2) + "\n")
         step("compile", lambda: compile_component(root, tool))
