@@ -299,8 +299,11 @@ class StageTests(unittest.TestCase):
                 self.executable + windows_signing.EVIDENCE_SUFFIX)).stat().st_size, 0)
 
     def test_stage_command_requires_repository_and_existing_directory(self):
-        with self.assertRaisesRegex(ValueError, "GITHUB_REPOSITORY"):
-            windows_signing.stage_command(self.root, self.root / "missing")
+        # GitHub Actions always sets GITHUB_REPOSITORY; clear it explicitly so
+        # the first assertion is environment-independent.
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(ValueError, "GITHUB_REPOSITORY"):
+                windows_signing.stage_command(self.root, self.root / "missing")
         with patch.dict(os.environ, {"GITHUB_REPOSITORY": "owner/example-component"}):
             with self.assertRaisesRegex(ValueError, "directory is missing"):
                 windows_signing.stage_command(self.root, self.root / "missing")
