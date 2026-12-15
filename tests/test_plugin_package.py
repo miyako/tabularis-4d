@@ -2,6 +2,7 @@
 import io
 import json
 from pathlib import Path
+import struct
 import sys
 import unittest
 from unittest.mock import patch
@@ -148,6 +149,99 @@ class PackagePluginTests(unittest.TestCase):
         evidence_path.write_text(json.dumps(evidence))
         with self.assertRaisesRegex(ValueError, "0755"):
             self.verify()
+
+
+def universal(slices):
+    """A minimal fat Mach-O holding the given {target: bytes} slices."""
+    header = struct.pack(">II", 0xCAFEBABE, len(slices))
+    offset, body, entries = 4096, b"", b""
+    for target, data in slices.items():
+        entries += struct.pack(">iiIII", package_plugin.MACOS_CPU_TYPES[target], 0, offset + len(body), len(data), 12)
+        body += data
+    return (header + entries).ljust(offset, b"\0") + body
+
+
+class SignedMacOSPluginTests(unittest.TestCase):
+    """Apple-signed releases ship the signed universal CLI's slices in the macOS plugin ZIPs."""
+
+    SLICES = {"macos-x64": b"signed x86_64 slice", "macos-arm64": b"signed arm64 slice"}
+
+    def setUp(self):
+        release = test_release_assets.ReleaseAssetsTests("test_unsigned_exact_bytes_and_complete_contract_pass_without_secrets")
+        release.setUp()
+        self.addCleanup(release.doCleanups)
+        self.root = release.root
+        self.fixture = PluginFixture()
+        self.fixture.install(self.root, release.revision)
+        self.dist = self.root / "dist"
+        self.repository = json.loads((self.root / "template.json").read_text())["repository"]
+        self.write_component(universal(self.SLICES))
+        (self.dist / (self.repository + "-signing.json")).write_text('{"schema":1}')
+        self.checked = []
+
+    def write_component(self, cli_bytes):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr(f"{self.repository}.4dbase/Resources/bin/macOS/{self.fixture.cli}", cli_bytes)
+        (self.dist / (self.repository + ".zip")).write_bytes(buffer.getvalue())
+
+    def package(self, verify_signature=None):
+        def record(data, target):
+            self.checked.append((target, data))
+        with patch.object(package_plugin, "commit", return_value=self.fixture.revision), patch.object(
+                build_provenance, "commit", return_value=self.fixture.revision):
+            return package_plugin.package(self.root, None, verify_signature or record)
+
+    def verify(self, apple_signing=True):
+        return package_plugin.verify(self.root, self.dist, self.fixture.revision, self.fixture.binaries,
+                                     apple_signing)
+
+    def test_macos_zips_carry_the_codesign_checked_signed_slices(self):
+        evidence = self.package()
+        self.assertEqual(sorted(self.checked), sorted((t, d) for t, d in self.SLICES.items()))
+        for platform, target in package_plugin.PLATFORMS:
+            with zipfile.ZipFile(self.dist / f"{self.fixture.cli}-plugin-{platform}.zip") as archive:
+                executable = archive.read(self.fixture.cli + (".exe" if platform == "win-x64" else ""))
+            expected = self.SLICES.get(target, b"synthetic " + target.encode())
+            self.assertEqual(executable, expected)
+        binding = evidence["macos_signing"]
+        self.assertEqual([item["target"] for item in binding["slices"]], ["macos-arm64", "macos-x64"])
+        for item in binding["slices"]:
+            self.assertEqual(item["original_sha256"], self.fixture.binaries[item["target"]])
+        self.assertEqual(len(self.verify()), 5)
+
+    def test_signing_binding_must_match_policy_and_the_accepted_component(self):
+        self.package()
+        with self.assertRaisesRegex(ValueError, "must not carry a macOS plugin signing binding"):
+            self.verify(apple_signing=False)
+        self.write_component(universal({"macos-x64": b"other x86_64", "macos-arm64": b"other arm64"}))
+        with self.assertRaisesRegex(ValueError, "does not match the accepted component"):
+            self.verify()
+
+    def test_unsigned_plugin_cannot_satisfy_a_signed_release(self):
+        (self.dist / (self.repository + "-signing.json")).unlink()
+        self.package()
+        self.assertEqual(self.checked, [])
+        (self.dist / (self.repository + "-signing.json")).write_text('{"schema":1}')
+        with self.assertRaisesRegex(ValueError, "requires the Tabularis plugin macos_signing binding"):
+            self.verify()
+
+    def test_codesign_failure_blocks_packaging(self):
+        def reject(data, target):
+            raise ValueError("signed " + target + " slice failed codesign verification")
+        with self.assertRaisesRegex(ValueError, "failed codesign verification"):
+            self.package(reject)
+        self.assertFalse((self.dist / f"{self.fixture.cli}-plugin.json").exists())
+        with patch.object(package_plugin.host_platform, "system", return_value="Linux"), \
+                self.assertRaisesRegex(ValueError, "requires macOS codesign"):
+            package_plugin.codesign_verify(b"x", "macos-arm64")
+
+    def test_universal_parsing_rejects_thin_or_incomplete_binaries(self):
+        with self.assertRaisesRegex(ValueError, "not a universal"):
+            package_plugin.fat_slices(b"\xcf\xfa\xed\xfe" + b"\0" * 32)
+        with self.assertRaisesRegex(ValueError, "exactly the x86_64 and arm64"):
+            package_plugin.fat_slices(universal({"macos-arm64": b"only arm64"}))
+        self.assertEqual(package_plugin.fat_slices(universal(self.SLICES)), self.SLICES)
 
 
 class PluginReleaseTests(unittest.TestCase):

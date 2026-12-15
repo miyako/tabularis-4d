@@ -15,14 +15,27 @@ Tabularis registry platform, a flat ZIP holding `.tabularium`, the executable
 plus `default.tabularium` (the standalone manifest the Tabularis registry reads
 from release assets) and `tabularis-4d-plugin.json`, the evidence binding each
 ZIP to its native build. `verify()` re-checks that evidence before publication.
+
+For an Apple-signed release (dist/<repository>-signing.json present), the macOS
+ZIPs carry the matching architecture slice of the Developer ID-signed,
+notarized universal CLI taken from the final component ZIP instead of the
+unsigned thin build. A slice is the exact bytes `lipo -thin` produces, keeps its
+own embedded signature, and its code hash is covered by the component's
+notarization; packaging requires `codesign --verify --strict` to pass on it.
+The evidence's `macos_signing` binding lets `verify()` re-extract each slice
+from the accepted component ZIP without macOS tools.
 """
 import argparse
 import hashlib
 import io
 import json
 from pathlib import Path
+import platform as host_platform
 import re
+import struct
+import subprocess
 import sys
+import tempfile
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -33,6 +46,8 @@ PLATFORMS = (("darwin-arm64", "macos-arm64"), ("darwin-x64", "macos-x64"), ("win
 MANIFEST = "plugin/.tabularium"
 STANDALONE = "default.tabularium"
 EPOCH = (1980, 1, 1, 0, 0, 0)
+MACOS_CPU_TYPES = {"macos-x64": 0x01000007, "macos-arm64": 0x0100000C}
+MACOS_SIGNING_KEYS = {"component_zip_sha256", "universal_sha256", "signing_proof_sha256", "slices"}
 
 
 def sha256(data):
@@ -56,6 +71,67 @@ def _settings(root):
     return manifest_bytes, manifest, cli
 
 
+def fat_slices(data):
+    """Return {target: slice bytes} for the macOS targets of a universal Mach-O."""
+    if len(data) < 8:
+        raise ValueError("universal macOS CLI is truncated")
+    magic, count = struct.unpack_from(">II", data, 0)
+    if magic not in (0xCAFEBABE, 0xCAFEBABF) or not 0 < count <= 8:
+        raise ValueError("macOS CLI is not a universal Mach-O")
+    wide = magic == 0xCAFEBABF
+    entry, layout = (32, ">iiQQII") if wide else (20, ">iiIII")
+    if len(data) < 8 + entry * count:
+        raise ValueError("universal macOS CLI header is truncated")
+    slices = {}
+    for index in range(count):
+        cputype, _, offset, size = struct.unpack_from(layout, data, 8 + entry * index)[:4]
+        for target, expected in MACOS_CPU_TYPES.items():
+            if cputype == expected:
+                if target in slices or size <= 0 or offset + size > len(data):
+                    raise ValueError("universal macOS CLI has an invalid " + target + " slice")
+                slices[target] = data[offset:offset + size]
+    if set(slices) != set(MACOS_CPU_TYPES):
+        raise ValueError("universal macOS CLI must contain exactly the x86_64 and arm64 slices")
+    return slices
+
+
+def _component_cli(zip_path, repository, cli):
+    with zipfile.ZipFile(zip_path) as archive:
+        return archive.read(f"{repository}.4dbase/Resources/bin/macOS/{cli}")
+
+
+def codesign_verify(data, target):
+    """Fail closed unless macOS codesign accepts the signed slice."""
+    if host_platform.system() != "Darwin":
+        raise ValueError("signed macOS plugin packaging requires macOS codesign")
+    with tempfile.TemporaryDirectory() as scratch:
+        path = Path(scratch) / target
+        path.write_bytes(data)
+        result = subprocess.run(["codesign", "--verify", "--strict", str(path)],
+                                capture_output=True, text=True)
+    if result.returncode != 0:
+        raise ValueError(f"signed {target} slice failed codesign verification: {result.stderr.strip()}")
+
+
+def _signed_macos(root, repository, cli, verify_signature):
+    """Slices of the signed universal CLI in the final component ZIP, or None."""
+    proof = root / "dist" / f"{repository}-signing.json"
+    if not proof.exists():
+        return None
+    component = root / "dist" / f"{repository}.zip"
+    if proof.is_symlink() or not component.is_file() or component.is_symlink():
+        raise ValueError("Apple-signed packaging requires the final component ZIP beside its signing proof")
+    universal = _component_cli(component, repository, cli)
+    slices = fat_slices(universal)
+    for target, data in slices.items():
+        verify_signature(data, target)
+    return slices, {
+        "component_zip_sha256": sha256(component.read_bytes()),
+        "universal_sha256": sha256(universal),
+        "signing_proof_sha256": sha256(proof.read_bytes()),
+    }
+
+
 def _names(cli):
     return {platform: f"{cli}-plugin-{platform}.zip" for platform, _ in PLATFORMS}
 
@@ -76,10 +152,13 @@ def build_zip(entries):
     return buffer.getvalue()
 
 
-def package(root=ROOT, out=None):
+def package(root=ROOT, out=None, verify_signature=codesign_verify):
     root = Path(root).resolve()
     out = Path(out) if out else root / "dist"
     manifest_bytes, manifest, cli = _settings(root)
+    repository = json.loads((root / "template.json").read_text(encoding="utf-8"))["repository"]
+    signed_macos = _signed_macos(root, repository, cli, verify_signature)
+    macos_slices = []
     license_bytes = (root / "LICENSE").read_bytes()
     go_license = (root / "cli/licenses/Go-LICENSE.txt").read_bytes()
     names = _names(cli)
@@ -104,9 +183,15 @@ def package(root=ROOT, out=None):
             binary_sha256 = signed["binary_sha256"]
             if signed["signed"]:
                 windows_signing_summary = windows_signing.signed_summary(signed)
+        payload = effective.read_bytes()
+        if signed_macos is not None and target in MACOS_CPU_TYPES:
+            payload = signed_macos[0][target]
+            binary_sha256 = sha256(payload)
+            macos_slices.append({"target": target, "original_sha256": build["binary_sha256"],
+                                 "signed_sha256": binary_sha256})
         data = build_zip([
             _entry(".tabularium", manifest_bytes, 0o644),
-            _entry(executable, effective.read_bytes(), 0o755),
+            _entry(executable, payload, 0o755),
             _entry("LICENSE", license_bytes, 0o644),
             _entry("licenses/Go-LICENSE.txt", go_license, 0o644),
         ])
@@ -119,15 +204,49 @@ def package(root=ROOT, out=None):
                 "manifest_sha256": sha256(manifest_bytes), "assets": assets}
     if windows_signing_summary is not None:
         evidence["windows_signing"] = windows_signing_summary
+    if signed_macos is not None:
+        evidence["macos_signing"] = {**signed_macos[1], "slices": macos_slices}
     (out / f"{cli}-plugin.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
     return evidence
 
 
-def verify(root, out, revision, binaries):
+def _verify_macos_signing(evidence, out, repository, cli, binaries):
+    """Return {target: signed slice SHA-256} re-extracted from the accepted component ZIP."""
+    summary = evidence.get("macos_signing")
+    if not isinstance(summary, dict) or set(summary) != MACOS_SIGNING_KEYS:
+        raise ValueError("Apple-signed release requires the Tabularis plugin macos_signing binding")
+    component, proof = out / f"{repository}.zip", out / f"{repository}-signing.json"
+    for path in (component, proof):
+        if not path.is_file() or path.is_symlink():
+            raise ValueError("macOS plugin signing binding needs " + path.name)
+    universal = _component_cli(component, repository, cli)
+    if (summary["component_zip_sha256"] != sha256(component.read_bytes())
+            or summary["universal_sha256"] != sha256(universal)
+            or summary["signing_proof_sha256"] != sha256(proof.read_bytes())):
+        raise ValueError("macOS plugin signing binding does not match the accepted component")
+    slices = fat_slices(universal)
+    entries = summary["slices"]
+    if (not isinstance(entries, list) or [item.get("target") if isinstance(item, dict) else None
+                                          for item in entries] != ["macos-arm64", "macos-x64"]):
+        raise ValueError("macOS plugin signing binding must list macos-arm64 and macos-x64")
+    signed = {}
+    for item in entries:
+        target = item["target"]
+        if (set(item) != {"target", "original_sha256", "signed_sha256"}
+                or item["original_sha256"] != binaries.get(target)
+                or item["signed_sha256"] != sha256(slices[target])
+                or item["signed_sha256"] == item["original_sha256"]):
+            raise ValueError("macOS plugin signing binding is not a verified slice: " + target)
+        signed[target] = item["signed_sha256"]
+    return signed
+
+
+def verify(root, out, revision, binaries, apple_signing=False):
     """Check packaged plugin assets in `out` against the evidence and accepted builds.
 
     `binaries` maps each native target to the binary SHA-256 accepted for the
-    release. Returns the asset paths to publish (ZIPs, then the manifest).
+    release. With `apple_signing`, the macOS ZIPs must carry the signed slices of
+    the accepted component's universal CLI. Returns the asset paths to publish.
     """
     root, out = Path(root).resolve(), Path(out)
     manifest_bytes, manifest, cli = _settings(root)
@@ -138,6 +257,13 @@ def verify(root, out, revision, binaries):
     if (evidence.get("schema") != 1 or evidence.get("version") != manifest["version"]
             or evidence.get("commit") != revision or evidence.get("manifest_sha256") != sha256(manifest_bytes)):
         raise ValueError("Tabularis plugin evidence does not match the release source")
+    repository = json.loads((root / "template.json").read_text(encoding="utf-8"))["repository"]
+    if apple_signing:
+        signed_macos = _verify_macos_signing(evidence, out, repository, cli, binaries)
+    elif "macos_signing" in evidence:
+        raise ValueError("unsigned release must not carry a macOS plugin signing binding")
+    else:
+        signed_macos = {}
     names = _names(cli)
     assets = evidence.get("assets")
     if not isinstance(assets, list) or [a.get("platform") for a in assets] != [p for p, _ in PLATFORMS]:
@@ -152,7 +278,10 @@ def verify(root, out, revision, binaries):
         data = path.read_bytes()
         if len(data) != asset.get("bytes") or sha256(data) != asset.get("sha256"):
             raise ValueError("Tabularis plugin asset differs from its evidence: " + path.name)
-        if binaries.get(target) != asset.get("binary_sha256"):
+        if target in signed_macos:
+            if asset.get("binary_sha256") != signed_macos[target]:
+                raise ValueError("Tabularis plugin macOS binary is not the signed slice: " + target)
+        elif binaries.get(target) != asset.get("binary_sha256"):
             # Only the Windows asset may bind a centrally signed executable;
             # the summary must then re-bind the unsigned accepted build.
             summary = evidence.get("windows_signing") if target == "windows-x64" else None

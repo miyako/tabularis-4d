@@ -138,7 +138,7 @@ def verify_assets(root, repository, tag, revision, apple_signing=False):
             raise ValueError("accepted signing proof differs from the downloaded proof")
     # A repository that ships a Tabularis driver manifest also publishes the
     # plugin ZIPs packaged from the same accepted native builds.
-    plugin = (package_plugin.verify(root, evidence.parent, revision, binaries)
+    plugin = (package_plugin.verify(root, evidence.parent, revision, binaries, apple_signing)
               if (root / package_plugin.MANIFEST).is_file() else [])
     # The centrally Authenticode-signed Windows executable must be bound
     # consistently by the acceptance report and the plugin evidence.

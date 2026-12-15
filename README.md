@@ -251,6 +251,16 @@ CI runs it on every push; **Build** runs it after acceptance, and
 `release_assets.py` re-checks every plugin ZIP against the accepted native
 builds before publishing it with the component.
 
+In an Apple-signed release, the macOS plugin ZIPs carry the matching
+architecture slice of the Developer ID-signed, notarized universal CLI taken
+from the final component ZIP (the exact bytes `lipo -thin` produces), not the
+unsigned thin build. Each slice keeps its own signature, its code hash is
+covered by the component's notarization, and packaging requires
+`codesign --verify --strict` to accept it. The plugin evidence records a
+`macos_signing` binding (component ZIP, universal CLI, signing proof and each
+slice's unsigned/signed SHA-256) that `release_assets.py` re-extracts and checks;
+an unsigned release must not carry one.
+
 `--cross` produces Go artifacts on macOS, **not** native foreign-platform
 execution. Local acceptance is **partial / release_ready:false**: native
 Intel/Windows 4D, client/server sessions and Dependency Manager installation

@@ -977,7 +977,11 @@ a partial pair fails closed. Plugin evidence gains a `windows_signing` binding
 the acceptance report records a `windows_signing` step (`not_run` when no pair
 was staged), and `release_assets.py` cross-checks both. The component's
 `Resources/bin/Windows/` carries the signed executable plus the evidence file;
-the plugin ZIP entry list is unchanged. The nonpublishing **Actions → Windows
+the plugin ZIP entry list is unchanged. In an Apple-signed release the macOS
+plugin ZIPs likewise carry the signed, notarized slices of the final component's
+universal CLI, bound by the plugin evidence's `macos_signing` binding and
+re-extracted by `release_assets.py`; packaging fails unless `codesign --verify
+--strict` accepts each slice. The nonpublishing **Actions → Windows
 signing** canary (`windows-signing.yml`, manual dispatch on `main` only)
 builds/tests the unsigned Windows CLI, signs it through the same pinned service
 and verifies the evidence against this run — it is the enrollment preflight and
