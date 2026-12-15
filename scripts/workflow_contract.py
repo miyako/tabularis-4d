@@ -208,7 +208,7 @@ def validate(root=ROOT):
         "ci": {"configuration": None, "native": "configuration", "assembly": ["configuration", "native"]},
         "bump-version": {"bump": None},
         "build": {"preflight": None, "native": "preflight", "stage-windows": "native",
-                  "sign-windows": "stage-windows", "compile": ["preflight", "native", "sign-windows"],
+                  "sign-windows": "stage-windows", "compile": ["preflight", "native", "stage-windows", "sign-windows"],
                   "publish": ["preflight", "compile"]},
         "icons": {"regenerate": None},
     }
@@ -230,7 +230,9 @@ def validate(root=ROOT):
             permissions = ({"contents": "write"} if (name, job_name) in {
                 ("bump-version", "bump"), ("build", "publish"), ("icons", "regenerate")}
                 else {"contents": "read", "actions": "read", "id-token": "write"}
-                if (name, job_name) == ("build", "sign-windows") else None)
+                if (name, job_name) == ("build", "sign-windows")
+                else {"contents": "read", "actions": "read"}
+                if (name, job_name) == ("build", "compile") else None)
             require(job.get("permissions") == permissions, "unexpected job write permission")
             require(name == "ci" or "if" not in job, "release jobs cannot bypass acceptance")
             require("continue-on-error" not in job, "job failure bypass prohibited")
@@ -359,8 +361,13 @@ def validate(root=ROOT):
     require(signed_download[0].get("uses") == "actions/download-artifact@" + DOWNLOAD_ARTIFACT_ACTION_SHA,
             "the signed artifact download must use the pinned download action")
     verify_step = command(compile_job, "verify_signed_windows_artifact.py")[1]
-    require(verify_step.get("env") == {"GH_TOKEN": "${{ github.token }}"},
-            "central signing verification requires the workflow token")
+    require(verify_step.get("env") == {
+                "GH_TOKEN": "${{ github.token }}",
+                "SIGNED_ARTIFACT_ID": "${{ needs.sign-windows.outputs.signed-artifact-id }}",
+                "SIGNED_ARTIFACT_DIGEST": "${{ needs.sign-windows.outputs.signed-artifact-digest }}",
+                "UNSIGNED_ARTIFACT_ID": "${{ needs.stage-windows.outputs.artifact-id }}",
+                "UNSIGNED_ARTIFACT_DIGEST": "${{ needs.stage-windows.outputs.artifact-digest }}"},
+            "central signing verification requires the workflow token and exact artifact bindings")
     command(compile_job, "ci_config.py stage-signed-windows")
     signed_order = [command(compile_job, needle)[0] for needle in (
         "verify_signed_windows_artifact.py", "ci_config.py stage-signed-windows", "ci_config.py download-tool4d")]

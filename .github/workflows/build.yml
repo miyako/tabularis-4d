@@ -89,8 +89,11 @@ jobs:
       unsigned-artifact-digest: ${{ needs.stage-windows.outputs.artifact-digest }}
 
   compile:
-    needs: [preflight, native, sign-windows]
+    needs: [preflight, native, stage-windows, sign-windows]
     runs-on: macos-15
+    permissions:
+      contents: read
+      actions: read
     env:
       FOURD_ENABLED: ${{ vars.FOURD_ENABLED }}
       TOOL4D_URL: ${{ vars.TOOL4D_URL }}
@@ -126,6 +129,10 @@ jobs:
       - name: Verify the central signing artifact against this run
         env:
           GH_TOKEN: ${{ github.token }}
+          SIGNED_ARTIFACT_ID: ${{ needs.sign-windows.outputs.signed-artifact-id }}
+          SIGNED_ARTIFACT_DIGEST: ${{ needs.sign-windows.outputs.signed-artifact-digest }}
+          UNSIGNED_ARTIFACT_ID: ${{ needs.stage-windows.outputs.artifact-id }}
+          UNSIGNED_ARTIFACT_DIGEST: ${{ needs.stage-windows.outputs.artifact-digest }}
         run: python scripts/verify_signed_windows_artifact.py build/windows-signed
       - name: Stage the signed Windows executable beside its unsigned build
         run: python scripts/ci_config.py stage-signed-windows --directory build/windows-signed

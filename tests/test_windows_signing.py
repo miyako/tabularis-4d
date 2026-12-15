@@ -504,5 +504,37 @@ class PluginSigningTests(unittest.TestCase):
             self.verify()
 
 
+class WorkflowVerifierEnvTests(unittest.TestCase):
+    """Every workflow step that runs the verifier must supply its artifact bindings."""
+
+    REQUIRED = ("SIGNED_ARTIFACT_ID", "SIGNED_ARTIFACT_DIGEST",
+                "UNSIGNED_ARTIFACT_ID", "UNSIGNED_ARTIFACT_DIGEST", "GH_TOKEN")
+
+    def test_verifier_steps_receive_artifact_bindings(self):
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("PyYAML not installed")
+        checked = 0
+        for name in ("build.yml", "windows-signing.yml"):
+            workflow = yaml.safe_load((ROOT / ".github/workflows" / name).read_text())
+            for job_name, job in workflow["jobs"].items():
+                for step in job.get("steps", []):
+                    if "verify_signed_windows_artifact.py" not in str(step.get("run", "")):
+                        continue
+                    checked += 1
+                    env = {**job.get("env", {}), **step.get("env", {})}
+                    missing = [key for key in self.REQUIRED if key not in env]
+                    self.assertEqual(missing, [], f"{name}:{job_name}")
+                    needs = job.get("needs", [])
+                    needs = [needs] if isinstance(needs, str) else needs
+                    for key in self.REQUIRED[:4]:
+                        value = str(env[key])
+                        if "needs." in value:
+                            dependency = value.split("needs.", 1)[1].split(".", 1)[0]
+                            self.assertIn(dependency, needs, f"{name}:{job_name}:{key}")
+        self.assertEqual(checked, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
