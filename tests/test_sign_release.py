@@ -9,6 +9,7 @@ import plistlib
 import shutil
 import stat
 import subprocess
+import tempfile
 import sys
 import unittest
 from unittest.mock import patch
@@ -424,6 +425,16 @@ class SigningTests(unittest.TestCase):
                 self.sign()
             self.assertTrue(any(args[1] == "detach" for args in self.tools.calls))
             self.assert_clean()
+
+    def test_payload_reproduction_binds_the_workflow_contract(self):
+        shutil.copy2(Path(__file__).resolve().parents[1] / "workflow-contract.json",
+                     self.root / "workflow-contract.json")
+        self.fixture.write_status()
+        self.unsigned = package_component.package(
+            self.root, repository="miyako/UuidTest", tag="0.1.0")
+        with tempfile.TemporaryDirectory() as scratch:
+            signing.prepare_payload(self.root, Path(scratch), json.loads(
+                (self.root / "template.json").read_text()), self.unsigned)
 
     def test_signer_cannot_change_windows_data(self):
         self.tools.immutable_change = True

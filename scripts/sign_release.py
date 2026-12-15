@@ -328,6 +328,12 @@ def prepare_payload(root, scratch, config, unsigned):
     mirror.mkdir()
     for name in ("template.json", "package.json", "LICENSE"):
         shutil.copy2(root / name, mirror / name)
+    # compile_component.input_digest also binds the workflow contract when present.
+    contract = root / "workflow-contract.json"
+    if contract.is_symlink():
+        raise SigningError("workflow-contract.json must not be a symlink")
+    if contract.is_file():
+        shutil.copy2(contract, mirror / contract.name)
     component = root / "component" / config["repository"]
     if component.is_symlink() or component.parent.is_symlink():
         raise SigningError("component directories must not be symlinks")
