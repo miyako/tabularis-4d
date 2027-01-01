@@ -37,5 +37,4 @@ jobs:
         env:
           MODE: ${{ inputs.mode }}
         run: |
-          python scripts/bump_info_plist.py --mode "$MODE"
           python scripts/release_source.py --repository "$GITHUB_REPOSITORY" bump --mode "$MODE"

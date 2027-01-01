@@ -182,7 +182,7 @@ class SignedMacOSPluginTests(unittest.TestCase):
     def write_component(self, cli_bytes):
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w") as archive:
-            archive.writestr(f"{self.repository}.4dbase/Resources/bin/macOS/{self.fixture.cli}", cli_bytes)
+            archive.writestr(f"{self.repository}.4dbase/Contents/Resources/bin/macOS/{self.fixture.cli}", cli_bytes)
         (self.dist / (self.repository + ".zip")).write_bytes(buffer.getvalue())
 
     def package(self, verify_signature=None):
