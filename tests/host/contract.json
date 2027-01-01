@@ -4,21 +4,21 @@
     "casesPath": "/cases",
     "cases": [
       {
-        "stdout": "{\"protocol\":1,\"version\":\"21.0.0\"}\n",
+        "stdout": "{\"protocol\":1,\"version\":\"21.0.1\"}\n",
         "stderr": "",
         "exitCode": 0,
         "value": {
           "protocol": 1,
-          "version": "21.0.0"
+          "version": "21.0.1"
         }
       },
       {
-        "stdout": "{\"protocol\":1,\"version\":\"21.0.0\",\"bridgeProtocol\":1,\"modes\":[\"plugin\",\"bridge\"]}\n",
+        "stdout": "{\"protocol\":1,\"version\":\"21.0.1\",\"bridgeProtocol\":1,\"modes\":[\"plugin\",\"bridge\"]}\n",
         "stderr": "",
         "exitCode": 0,
         "value": {
           "protocol": 1,
-          "version": "21.0.0",
+          "version": "21.0.1",
           "bridgeProtocol": 1,
           "modes": [
             "plugin",
@@ -228,7 +228,7 @@
         "path": "/version/value",
         "equals": {
           "protocol": 1,
-          "version": "21.0.0"
+          "version": "21.0.1"
         }
       },
       {
@@ -251,7 +251,7 @@
         "path": "/renamedExecutable",
         "equals": {
           "ok": true,
-          "stdout": "{\"protocol\":1,\"version\":\"21.0.0\"}\n",
+          "stdout": "{\"protocol\":1,\"version\":\"21.0.1\"}\n",
           "stderr": "",
           "exitCode": 0
         }
