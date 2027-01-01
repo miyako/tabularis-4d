@@ -97,7 +97,7 @@ def fat_slices(data):
 
 def _component_cli(zip_path, repository, cli):
     with zipfile.ZipFile(zip_path) as archive:
-        return archive.read(f"{repository}.4dbase/Resources/bin/macOS/{cli}")
+        return archive.read(f"{repository}.4dbase/Contents/Resources/bin/macOS/{cli}")
 
 
 def codesign_verify(data, target):
